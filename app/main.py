@@ -45,6 +45,13 @@ def health() -> dict:
     return {"ok": True}
 
 
+@app.get("/api/architecture")
+def architecture_info() -> dict:
+    from . import architecture
+
+    return architecture.architecture()
+
+
 @app.get("/api/usage")
 def usage() -> dict:
     return gemini.usage()

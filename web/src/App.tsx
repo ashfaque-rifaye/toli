@@ -8,6 +8,7 @@ import { Agents, Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from ".
 import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pay, PoolDetail, Problem, Proof, Track } from "./fg/pages/Buyer";
 import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
 import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
+import { Architecture } from "./fg/pages/Architecture";
 import { Audit } from "./fg/pages/Audit";
 import { Team } from "./fg/pages/Team";
 
@@ -67,6 +68,8 @@ export default function App() {
         <Route path="/ai/rules" element={<Rules />} />
         <Route path="/ops" element={<Ops />} />
         <Route path="/ops/audit" element={<Audit />} />
+        <Route path="/architecture" element={<Architecture />} />
+        <Route path="/ai/architecture" element={<Architecture />} />
         <Route path="*" element={<Landing />} />
       </Routes>
     </FgProvider>

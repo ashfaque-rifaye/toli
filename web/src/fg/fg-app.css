@@ -293,3 +293,42 @@ html { scroll-behavior: smooth; }
   backdrop-filter: blur(28px) saturate(1.3) brightness(1.08); -webkit-backdrop-filter: blur(28px) saturate(1.3) brightness(1.08);
 }
 .fg .fgHomeHero .fgSidePill, .fg .fgHomeHero .cb { backdrop-filter: blur(16px) saturate(1.3) brightness(1.12); }
+
+/* ===================================================================== Architecture (I5) */
+.fg .fgArch { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fg .fgArchRow { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); align-items: center; }
+.fg .fgArchLayer { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.fg .fgArchParts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fg .fgPart { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 99px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--ink); background: var(--in, rgba(255, 255, 255, .5)); border: 1px solid var(--line); transition: transform .2s ease, background .2s ease; }
+.fg .fgPart:hover { transform: translateY(-1px); }
+.fg .fgPart.on { background: var(--ac); color: var(--aci, #fff); border-color: transparent; }
+.fg .fgPart.planned { border-style: dashed; background: transparent; }
+.fg .fgPart .g { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 6px; background: rgba(66, 133, 244, .14); color: #3b6fd8; }
+.fg .fgPart.on .g { background: rgba(255, 255, 255, .22); color: inherit; }
+.fg i.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; background: #9aa0b4; }
+.fg i.dot.ok, .fg i.dot.live, .fg i.dot.built { background: #2fbf71; } .fg i.dot.off { background: #9aa0b4; } .fg i.dot.mocked { background: #f0a43a; } .fg i.dot.planned { background: transparent; border: 1.5px dashed #9aa0b4; }
+.fg .fgFlow { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
+.fg .fgFlow li { margin: 6px 0; }
+.fg .fgFlow button { font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+@media (max-width: 900px) { .fg .fgArch { grid-template-columns: 1fr; } .fg .fgArchRow { grid-template-columns: 1fr; } }
+
+/* ===================================================================== Hero depth (6 Dec): pointer parallax, tilting glass, a moving glint,
+   a different camera move per slide, and a live chip from the desk */
+.fg .fgHomeHero { --px: 0; --py: 0; }
+.fg .fgHomeHero .fgSlide { transform: translate3d(calc(var(--px) * -14px), calc(var(--py) * -10px), 0) scale(1.035); transition: opacity 1.6s ease, transform .9s cubic-bezier(.2, .8, .2, 1); }
+.fg .fgHomeHero .fgHeroGhost { transform: translate3d(calc(var(--px) * 8px), calc(var(--py) * 5px), 0); transition: transform .9s cubic-bezier(.2, .8, .2, 1); }
+.fg .fgHomeHero .gl.fgDealCard { transform: perspective(1100px) rotateY(calc(var(--px) * 5deg)) rotateX(calc(var(--py) * -4deg)); transition: transform .6s cubic-bezier(.2, .8, .2, 1); transform-origin: 60% 60%; }
+.fg .fgGlint { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; mix-blend-mode: soft-light;
+  background: radial-gradient(340px circle at calc(50% + var(--px) * 60%) calc(40% + var(--py) * 60%), rgba(255, 255, 255, .55), transparent 62%); }
+.fg .fgSlide.kb1.on > .ph { animation-name: fgKenOut; }
+.fg .fgSlide.kb2.on > .ph { animation-name: fgKenPan; }
+@keyframes fgKenOut { from { transform: scale(1.15) translate(-1.4%, -1%); } to { transform: scale(1.04) translate(0, 0); } }
+@keyframes fgKenPan { from { transform: scale(1.1) translate(2%, 0); } to { transform: scale(1.1) translate(-2%, -.8%); } }
+.fg .gl.fgLive { position: absolute; z-index: 3; top: 132px; right: 44px; width: 320px; padding: 14px 16px 15px; border-radius: 24px; color: var(--ink); text-decoration: none; display: block; }
+.fg .fgLiveDot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #2fbf71; margin-right: 7px; vertical-align: 1px; box-shadow: 0 0 0 0 rgba(47, 191, 113, .6); animation: fgPing 1.8s ease-out infinite; }
+@keyframes fgPing { to { box-shadow: 0 0 0 9px rgba(47, 191, 113, 0); } }
+.fg .fgCredit { top: auto; bottom: 330px; right: 44px; }
+@media (max-width: 900px) { .fg .fgCredit { top: 86px; bottom: auto; } .fg .gl.fgLive { display: none; } }
+.fg .fgHomeHero .gl.fgDealCard, .fg .fgHomeHero .gl.fgLive { animation-fill-mode: backwards; }
+@media (prefers-reduced-motion: reduce) { .fg .fgHomeHero .fgSlide, .fg .fgHomeHero .fgHeroGhost, .fg .fgHomeHero .gl.fgDealCard { transform: none; } }

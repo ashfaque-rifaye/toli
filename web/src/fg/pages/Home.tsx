@@ -109,6 +109,28 @@ function useSlides(n: number) {
   return { i, setI, paused, setPaused };
 }
 
+// A glass chip on the hero that reads the live desk: the last few things the agents really did, one at a time.
+const LOG_ICON: Record<string, IconName> = { call_seller: "phone", counter_offer: "chat", best_quote: "scale", check_policy: "shield", request_approval: "users",
+  find_or_create_pool: "users", search_sellers: "search", place_order: "file", secure_payment: "lock", release_payment: "wallet", verify_delivery: "camera" };
+function LiveDesk() {
+  const { state } = useFg();
+  const items = (state?.log ?? []).filter((l) => l.ok && l.summary).slice(-6);
+  const [k, setK] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setK((x) => x + 1), 3400); return () => window.clearInterval(t); }, []);
+  if (!items.length) return null;
+  const l = items[k % items.length];
+  const who = (l.by || l.actor || "").replace(/_agent$/, "").replace(/^./, (c) => c.toUpperCase());
+  return (
+    <Link to="/ai/agent" className="gl fgLive fgHide" aria-label="Open the live tool log">
+      <span className="fgLiveDot" aria-hidden="true" /><span className="lbl" style={{ fontSize: 10 }}>LIVE FROM THE DESK</span>
+      <span key={l.id} className="fgSwap" style={{ display: "flex", gap: 9, marginTop: 8, alignItems: "center" }}>
+        <span className="rb on" style={{ width: 30, height: 30, flex: "none" }}><Ic n={LOG_ICON[l.tool] ?? "spark"} s={14} /></span>
+        <span style={{ fontSize: 13, lineHeight: 1.4 }}><b>{who || "Toli"}</b> · {l.summary.length > 78 ? l.summary.slice(0, 76) + "…" : l.summary}</span>
+      </span>
+    </Link>
+  );
+}
+
 function Hero({ active }: { active: string }) {
   const { state } = useFg();
   const biggest = (state?.pools ?? []).reduce((m, p) => Math.max(m, p.members), 0); // the largest open pool right now
@@ -119,10 +141,12 @@ function Hero({ active }: { active: string }) {
   const count = s.key === "market" && biggest ? String(biggest) : s.count;
   return (
     <main ref={frame} className="frame fgFrame fgHomeHero" style={{ ["--gs" as any]: "104px" }}
-      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={(e) => { setPaused(false); e.currentTarget.style.setProperty("--px", "0"); e.currentTarget.style.setProperty("--py", "0"); }}
+      onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--px", ((e.clientX - r.left) / r.width * 2 - 1).toFixed(3)); e.currentTarget.style.setProperty("--py", ((e.clientY - r.top) / r.height * 2 - 1).toFixed(3)); }}>
       <div ref={win} className="fgWin" aria-hidden="true">
         {SLIDES.map((x, k) => (
-          <div key={x.key} className={`fgSlide${k === i ? " on" : ""}`}>
+          <div key={x.key} className={`fgSlide kb${k % 3}${k === i ? " on" : ""}`}>
             {x.video ? <video className="ph" src={x.video} poster={ph(x.photo)} muted autoPlay loop playsInline preload="metadata" style={{ objectPosition: x.pos }} />
               : <img className="ph" src={ph(x.photo)} alt="" loading={k ? "lazy" : "eager"} style={{ objectPosition: x.pos }} />}
           </div>
@@ -148,7 +172,9 @@ function Hero({ active }: { active: string }) {
           <span className="row" style={{ gap: 0 }}><Avs keys={["kitchen", "selvi", "royal"]} size={42} /><Link className="cb" to="/signin" aria-label="Join a pool" style={{ marginLeft: -6 }}><Ic n="ur" s={18} /></Link></span>
         </div>
       </div>
+      <LiveDesk />
       <div className="gl glx fgHeroCards fgDealCard">
+        <span className="fgGlint" aria-hidden="true" />
         <div className="fgDots" role="tablist" aria-label="Use cases">
           {SLIDES.map((x, k) => (
             <button key={x.key} role="tab" aria-selected={k === i} aria-label={x.tag} className={k === i ? "on" : ""} onClick={() => setI(k)}>
@@ -375,11 +401,13 @@ function Pricing() {
 }
 
 function BuiltOn() {
-  const items: [string, string][] = [["Gemini", "orders, bargaining, photo checks"], ["Gemini Live", "the phone voice"], ["Agent Development Kit", "the agent team, A2A"],
-    ["Cloud Run", "Mumbai region"], ["Firestore", "pools, orders, calls, audit"], ["Cloud Storage", "delivery photos"], ["Secret Manager", "keys"], ["Vertex AI", "fallback with daily caps"]];
+  const items: [string, string][] = [["Gemini 3.8 Flash", "orders, bargaining, tools"], ["Gemini 3.5 Flash-Lite", "high-volume steps"], ["Gemini Live", "the phone voice, Tamil and English"],
+    ["Vision proof", "Gemini reads the delivery photo"], ["Agent Development Kit", "seven agents, two over A2A"], ["Cloud Run", "Mumbai region"],
+    ["Firestore", "pools, orders, calls, audit"], ["Cloud Storage", "delivery photos"], ["Secret Manager", "keys"], ["Vertex AI", "fallback with daily caps"],
+    ["Cloud Logging", "service logs"], ["Model Armor", "planned: prompt and answer screening"]];
   return (
     <section className="fgSec">
-      <Head eyebrow="WHAT IT RUNS ON" title="Built on Google" center />
+      <Head eyebrow="WHAT IT RUNS ON" title="Built on Google" center sub={<>Every part, with what is switched on right now: <Link className="ac" to="/architecture" style={{ fontWeight: 700 }}>see the architecture</Link>.</>} />
       <div className="fgGrid4">
         {items.map(([a, b]) => <div key={a} className="card" style={{ borderRadius: 22, padding: "18px 20px" }}><b>{a}</b><br /><span className="mt" style={{ fontSize: 13 }}>{b}</span></div>)}
       </div>
@@ -417,7 +445,7 @@ function Footer() {
         </div>
         <div className="row" style={{ gap: 18, flexWrap: "wrap", marginTop: 26, fontSize: 14, fontWeight: 600 }}>
           {SECTIONS.map(([id, t]) => <button key={id} className="fgTopLink" style={{ padding: 0 }} onClick={() => go(id)}>{t}</button>)}
-          <Link to="/app">Buyer app</Link><Link to="/seller">Seller app</Link><Link to="/ai/team">Agent team</Link><Link to="/ops">Ops desk</Link>
+          <Link to="/app">Buyer app</Link><Link to="/seller">Seller app</Link><Link to="/ai/team">Agent team</Link><Link to="/architecture">Architecture</Link><Link to="/ops">Ops desk</Link><Link to="/ops/audit">Audit</Link>
         </div>
         <p className="fgNote" style={{ marginTop: 22 }}>Prototype for Build with Gemini. People, sellers and prices are fictional or indicative. Photos: Wikimedia Commons (credits in the app’s art folder).</p>
       </div>
