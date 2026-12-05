@@ -1,7 +1,7 @@
 // The homepage (canvas M1): one scrolling page. Hero, live numbers, how it works, the call, the ADK agent team,
 // the three promises, sellers, pricing, what it runs on, questions. /how, /sellers and /pricing open the same page
 // at their section. Numbers come from the live desk; people, sellers and prices are fictional or indicative.
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { IconName } from "../icons";
 import { useFg } from "../store";
@@ -62,44 +62,109 @@ function useWindowClip(frame: React.RefObject<HTMLElement | null>, win: React.Re
   }, [frame, win]);
 }
 
+// The hero turns through Toli's use cases, one slide each: its photo (real, credited), the request in the tab, and the deal in
+// the glass card. Photos crossfade with a slow drift; a slide may carry a muted looping video with the photo as its poster.
+type Slide = {
+  key: string; tag: string; photo: string; pos: string; video?: string; credit: [string, string, string];
+  tab: [IconName, string, string][]; count: string; countLabel: string;
+  card: { title: string; place: string; text: string; facts: [IconName, string][] };
+};
+const SLIDES: Slide[] = [
+  { key: "society", tag: "Housing societies", photo: "apartment", pos: "center 62%",
+    credit: ["Joel Samuel Raj", "CC BY-SA 4.0", "https://commons.wikimedia.org/wiki/File:An_apartment_in_OMR.jpg"],
+    tab: [["users", "Buyers", "400 flats"], ["basket", "Goods", "Monthly groceries"], ["pin", "Area", "OMR, Chennai"]], count: "400", countLabel: "Flats in one order",
+    card: { title: "Sea Breeze Towers", place: "Housing society · OMR, Chennai", text: "One order for 400 flats. Toli split the bill per flat and paid the supplier only after the delivery photo passed.",
+      facts: [["users", "400 flats"], ["rupee", "12% saved"], ["camera", "Photo passed"], ["truck", "1 delivery"]] } },
+  { key: "cars", tag: "Cars", photo: "/art/cars/thar-roxx.jpg", pos: "center 60%",
+    credit: ["The Drivers Hub", "CC BY 4.0", "https://commons.wikimedia.org/wiki/File:Mahindra_Thar_ROXX_on_dirt.jpg"],
+    tab: [["users", "Buyers", "14 families"], ["basket", "Model", "Thar ROXX"], ["rupee", "Ask", "Fleet price"]], count: "14", countLabel: "Buyers, one dealer call",
+    card: { title: "Arjun Motors", place: "Dealer · Anna Nagar, Chennai", text: "Fourteen buyers wanted the same SUV this month. Toli asked for a fleet price; the dealer agreed on the phone.",
+      facts: [["users", "14 buyers"], ["rupee", "Fleet price"], ["shield", "Your yes first"], ["phone", "Phone deal"]] } },
+  { key: "kirana", tag: "Kirana stores", photo: "kirana", pos: "center 40%",
+    credit: ["Illustrative image", "", ""],
+    tab: [["store", "Buyers", "22 kiranas"], ["basket", "Goods", "Rice, dal, oil"], ["pin", "Area", "Mylapore"]], count: "22", countLabel: "Stores restocking together",
+    card: { title: "Selvi Stores", place: "Kirana · Mylapore, Chennai", text: "Twenty-two corner stores restock together, so each gets the wholesale rate without a godown of its own.",
+      facts: [["store", "22 stores"], ["rupee", "₹0 advance"], ["camera", "Photo proof"], ["clock", "Weekly"]] } },
+  { key: "trucks", tag: "Shared trucks", photo: "truck1", pos: "center 55%",
+    credit: ["SnapMeUp", "CC BY-SA 4.0", "https://commons.wikimedia.org/wiki/File:Tata_Ace_Mini_Truck_(1).JPG"],
+    tab: [["truck", "Trip", "1 shared truck"], ["pin", "Route", "Koyambedu → T. Nagar"], ["users", "Drops", "9 buyers"]], count: "9", countLabel: "Drops on one trip",
+    card: { title: "One trip, nine drops", place: "Mini truck · Koyambedu to T. Nagar", text: "Toli plans one route for the whole pool. Each drop is photographed, and each buyer pays for their own share.",
+      facts: [["truck", "1 trip"], ["pin", "9 drops"], ["camera", "9 photos"], ["rupee", "Split fare"]] } },
+  { key: "market", tag: "Wholesale markets", photo: "vegshop", pos: "center 45%",
+    credit: ["Surya Prakash.S.A.", "CC BY-SA 3.0", "https://commons.wikimedia.org/wiki/File:Vegetable_shop_in_Saidapet.JPG"],
+    tab: [["pin", "Area", "Anna Nagar"], ["basket", "Goods", "Red onion"], ["rupee", "Max price", "₹31 / kg"]], count: "38", countLabel: "Kitchens this week",
+    card: { title: "Murugan Onion Traders", place: "Koyambedu Market, Chennai", text: "Phone-only wholesaler. Toli called, bargained ₹32.60 down to ₹29.35 a kilo, and he said “Deal”.",
+      facts: [["basket", "5,507 kg"], ["rupee", "₹29.35 / kg"], ["camera", "Grade A"], ["phone", "Phone only"]] } },
+];
+const SLIDE_MS = 7000;
+
+function useSlides(n: number) {
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = window.setTimeout(() => setI((x) => (x + 1) % n), SLIDE_MS);
+    return () => window.clearTimeout(t);
+  }, [i, paused, n]);
+  return { i, setI, paused, setPaused };
+}
+
 function Hero({ active }: { active: string }) {
   const { state } = useFg();
   const biggest = (state?.pools ?? []).reduce((m, p) => Math.max(m, p.members), 0); // the largest open pool right now
   const frame = useRef<HTMLElement>(null), win = useRef<HTMLDivElement>(null);
   useWindowClip(frame, win);
+  const { i, setI, paused, setPaused } = useSlides(SLIDES.length);
+  const s = SLIDES[i];
+  const count = s.key === "market" && biggest ? String(biggest) : s.count;
   return (
-    <main ref={frame} className="frame fgFrame fgHomeHero" style={{ ["--gs" as any]: "104px" }}>
+    <main ref={frame} className="frame fgFrame fgHomeHero" style={{ ["--gs" as any]: "104px" }}
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div ref={win} className="fgWin" aria-hidden="true">
-      <img className="ph drift" src={ph("vegshop")} alt="" style={{ objectPosition: "center 45%" }} />
-      {/* colour grade: the reference's dusk sky (ice blue → periwinkle → mauve) laid over the market photo */}
-      <div className="fgGrade" aria-hidden="true" />
-      <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 45%)" }} />
+        {SLIDES.map((x, k) => (
+          <div key={x.key} className={`fgSlide${k === i ? " on" : ""}`}>
+            {x.video ? <video className="ph" src={x.video} poster={ph(x.photo)} muted autoPlay loop playsInline preload="metadata" style={{ objectPosition: x.pos }} />
+              : <img className="ph" src={ph(x.photo)} alt="" loading={k ? "lazy" : "eager"} style={{ objectPosition: x.pos }} />}
+          </div>
+        ))}
+        {/* colour grade: the reference's dusk sky (ice blue → periwinkle → mauve), so every slide shares one calm palette */}
+        <div className="fgGrade" aria-hidden="true" />
+        <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 45%)" }} />
       </div>
       <div className="fgPills">
         <Link className="pill fgSidePill" to="/signin" style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
         <Link className="pill fgSidePill" to="/seller" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
       </div>
-      <div className="tab"><Field icon="pin" label="Area" value="Anna Nagar" /><Field icon="basket" label="Goods" value="Red onion" /><Field icon="rupee" label="Max price" value="₹31 / kg" /></div>
+      <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>} />)}</div>
       <Nav items={SITE_NAV} active={active} />
       <Rail who="kitchen" />
       <h1 className="ghost fgHeroGhost">Buy Together,<br />Pay On Proof</h1>
-      <p className="fgHeroPara" style={{ top: 358 }}>Kitchens, kiranas and housing societies pool what they buy. Toli phones the mandi, bargains in Tanglish, and pays only when the photo proves the goods.</p>
+      <p className="fgHeroPara" style={{ top: 358 }}>Housing societies, kiranas, kitchens, even car buyers pool what they buy. Toli phones the seller, bargains in Tanglish, and pays only when the photo proves the goods.</p>
       <div className="fgHeroCards fgPoolCard">
         <h2 className="h" style={{ fontSize: 23, marginBottom: 10 }}>Find Your Pool</h2>
-        <p className="mt" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>Say what you need. Toli matches you with kitchens near you buying the same thing this week.</p>
+        <p className="mt" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>Say what you need. Toli finds people near you buying the same thing this week.</p>
         <div className="row sb" style={{ marginTop: 24 }}>
-          <span><b style={{ fontSize: 56, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1 }}>{biggest || 38}+</b><br /><span style={{ fontSize: 12, fontWeight: 700 }}>Kitchens this week</span></span>
+          <span key={`n-${s.key}`} className="fgSwap"><b style={{ fontSize: 56, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1 }}>{count}+</b><br /><span style={{ fontSize: 12, fontWeight: 700 }}>{s.countLabel}</span></span>
           <span className="row" style={{ gap: 0 }}><Avs keys={["kitchen", "selvi", "royal"]} size={42} /><Link className="cb" to="/signin" aria-label="Join a pool" style={{ marginLeft: -6 }}><Ic n="ur" s={18} /></Link></span>
         </div>
       </div>
       <div className="gl glx fgHeroCards fgDealCard">
-        <div className="row sb" style={{ alignItems: "flex-start" }}>
-          <span><b style={{ fontSize: 22, fontWeight: 700 }}>Murugan Onion Traders</b><br /><span className="mt row" style={{ fontSize: 13, gap: 6, marginTop: 8 }}><Ic n="pin" s={14} />Koyambedu Market, Chennai</span></span>
-          <Link className="cb" to="/app/calls" aria-label="Open the call"><Ic n="ur" s={18} /></Link>
+        <div className="fgDots" role="tablist" aria-label="Use cases">
+          {SLIDES.map((x, k) => (
+            <button key={x.key} role="tab" aria-selected={k === i} aria-label={x.tag} className={k === i ? "on" : ""} onClick={() => setI(k)}>
+              <i style={k === i ? { animationDuration: `${SLIDE_MS}ms`, animationPlayState: paused ? "paused" : "running" } : undefined} />
+            </button>))}
+          <span className="lbl">{s.tag}</span>
         </div>
-        <p className="mt" style={{ fontSize: 13, lineHeight: 1.5, margin: "14px 0" }}>Phone-only wholesaler. Toli called, bargained ₹32.60 down to ₹29.35 a kilo, and he said “Deal”.</p>
-        <div className="fgDealFacts" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "9px 14px", fontSize: 13, fontWeight: 600 }}>
-          {([["basket", "5,507 kg"], ["rupee", "₹29.35 / kg"], ["camera", "Grade A"], ["phone", "Phone only"]] as [IconName, string][]).map(([n, x]) => <span key={x} className="row" style={{ gap: 7 }}><Ic n={n} s={15} />{x}</span>)}
+        <div key={`c-${s.key}`} className="fgSwap">
+          <div className="row sb" style={{ alignItems: "flex-start" }}>
+            <span><b style={{ fontSize: 22, fontWeight: 700 }}>{s.card.title}</b><br /><span className="mt row" style={{ fontSize: 13, gap: 6, marginTop: 8 }}><Ic n="pin" s={14} />{s.card.place}</span></span>
+            <Link className="cb" to="/app/calls" aria-label="Open the call"><Ic n="ur" s={18} /></Link>
+          </div>
+          <p className="mt" style={{ fontSize: 13, lineHeight: 1.5, margin: "14px 0" }}>{s.card.text}</p>
+          <div className="fgDealFacts" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "9px 14px", fontSize: 13, fontWeight: 600 }}>
+            {s.card.facts.map(([n, x]) => <span key={x} className="row" style={{ gap: 7 }}><Ic n={n} s={15} />{x}</span>)}
+          </div>
         </div>
         <div className="row" style={{ justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
           {([["phone", "Hear it", "call"], ["users", "Pool", "/signin"], ["spark", "Agents", "/ai/team"]] as [IconName, string, string][]).map(([n, l, to]) => (
@@ -109,6 +174,8 @@ function Hero({ active }: { active: string }) {
             </span>))}
         </div>
       </div>
+      {s.credit[2] ? <a className="fgCredit" href={s.credit[2]} target="_blank" rel="noreferrer">Photo: {s.credit[0]} · {s.credit[1]}</a>
+        : <span className="fgCredit">{s.credit[0]}</span>}
       <Link to="/ai/team" className="fgHide fgHeroMark" aria-label="Meet the agent team"><img className="logo3d" src="/art/fg/brand/toli-mark-dark.png" alt="" /></Link>
     </main>
   );

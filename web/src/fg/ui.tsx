@@ -87,7 +87,7 @@ export function Head({ t, right }: { t: ReactNode; right?: ReactNode }) {
   );
 }
 
-export function Field({ icon, label, value, caret = true }: { icon: IconName; label: string; value: ReactNode; caret?: boolean }) {
+export function Field({ icon, label, value, caret = true }: { icon: IconName; label: ReactNode; value: ReactNode; caret?: boolean }) {
   return (
     <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
       <span className="lbl row" style={{ gap: 5 }}><Ic n={icon} s={12} />{label}</span>
