@@ -1,6 +1,9 @@
 # Toli runtime (Cloud Run). Gemini is reached ONLY through Vertex AI (aiplatform.googleapis.com).
 # Pins match Project Tesselle's known-good set on this account.
-google-genai==2.31.0
+google-genai==3.7.0
+# Agent team: Google Agent Development Kit, with Agent2Agent (A2A) for the Credit and Vision agents
+google-adk[a2a]==2.16.0
+a2a-sdk==1.4.0
 google-cloud-firestore==2.34.1
 google-auth==2.62.0
 fastapi==0.141.1

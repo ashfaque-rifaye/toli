@@ -47,6 +47,8 @@ MAX_UPLOAD_BYTES = 6 * 1024 * 1024
 
 # "mock" = no model calls at all (UI work, tests, offline demo). "vertex" = real calls.
 AI_MODE = os.environ.get("TOLI_AI_MODE", "vertex")
+# ADK agents plan with Gemini ("gemini") or with the code planner ("scripted": no model calls).
+ADK_PLANNER = os.environ.get("TOLI_ADK_PLANNER", "gemini")
 
 POOL_MIN_MEMBERS = int(os.environ.get("TOLI_POOL_MIN", "5"))
 DATA_DIR = os.environ.get("TOLI_DATA_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"))

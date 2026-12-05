@@ -21,7 +21,7 @@ function Log({ limit = 40, compact = false }: { limit?: number; compact?: boolea
           <div key={e.id} className="row" style={{ gap: 12, padding: "11px 0", borderTop: "1px solid var(--line)", fontSize: 14, alignItems: "flex-start" }}>
             <span className="rb" style={{ width: 32, height: 32, flex: "none", background: e.ok ? "var(--okb)" : "var(--bdb)", color: e.ok ? "var(--ok)" : "var(--bd)" }}><Ic n={e.ok ? "check" : "alert"} s={14} w={2.6} /></span>
             <span style={{ flex: 1, minWidth: 0 }}>
-              <span className="row" style={{ gap: 8, flexWrap: "wrap" }}><b>{TOOL_LABEL[e.tool] ?? e.tool}</b><Chip cls={a[1]}>{a[0]}</Chip>{!compact && <span className="mono mt" style={{ fontSize: 11 }}>{e.tool}</span>}</span>
+              <span className="row" style={{ gap: 8, flexWrap: "wrap" }}><b>{TOOL_LABEL[e.tool] ?? e.tool}</b><Chip cls={a[1]}>{e.by ? `${e.by.replace("_agent", "").replace(/^./, (c) => c.toUpperCase())} agent · ADK` : a[0]}</Chip>{!compact && <span className="mono mt" style={{ fontSize: 11 }}>{e.tool}</span>}</span>
               <span className="mt" style={{ fontSize: 13, display: "block", marginTop: 3 }}>{e.summary}</span>
             </span>
             <span className="mono mt" style={{ fontSize: 11, textAlign: "right", flex: "none" }}>{t(e.at)}<br />{Math.round(e.ms)} ms</span>

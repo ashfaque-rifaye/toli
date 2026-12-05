@@ -15,7 +15,7 @@ export type Order = {
   payment: null | { rail: string; status: string; shares: { buyer: string; amount: number; mandate: string }[]; othersBlocked: number; at: string };
   proof: null | { ok: boolean; checks: Check[]; notes: string; at: string };
 };
-export type LogEntry = { id: string; at: string; tool: string; args: Record<string, unknown>; summary: string; ms: number; ok: boolean; actor: string };
+export type LogEntry = { id: string; at: string; tool: string; args: Record<string, unknown>; summary: string; ms: number; ok: boolean; actor: string; by?: string };
 export type Buyer = { id: string; name: string; person: string; kind: string; area: string; language: string; art: string };
 export type Seller = { id: string; name: string; person: string; area: string; goods: string[]; languages: string[]; rating: number; phoneOnly: boolean; km: number; terms: string; art: string };
 export type Good = { key: string; name: string; nameTa: string; unit: string; listPrice: number; art: string; tiers?: [number, number][] };
@@ -53,6 +53,14 @@ export type AuditSummary = {
 export type AuditEvent = { id: string; at: string; kind: "view" | "leave" | "identify" | "action"; vid: string; sid: string; path: string; detail: string;
   device: string; os: string; browser: string; ip: string; bot: boolean; status?: number; ms?: number; method?: string; phone?: string; role?: string; business?: string; ref?: string };
 
+export type AdkAgent = { name: string; title: string; role: string; tools: string[]; via: "root" | "local" | "a2a"; model: string; card?: string | null };
+export type AdkTeam = { framework: string; agents: AdkAgent[]; plugin: string; running: boolean };
+export type AdkStep = { at: string; kind: "agent" | "model" | "tool" | "delegate" | "reply" | "guard" | "resume"; agent?: string; to?: string; via?: string; phase?: string;
+  name?: string; args?: Record<string, unknown>; ok?: boolean; ms?: number | null; summary?: string; request?: string; text?: string; source?: string; model?: string;
+  tokensIn?: number; tokensOut?: number; calls?: string[]; error?: string | null };
+export type AdkRun = { id: string; goal: string; buyerId: string; poolId: string; status: string; startedAt: string; endedAt?: string; steps: AdkStep[]; text: string;
+  tokens: { in: number; out: number }; modelCalls: number; scriptedTurns: number; resumes: number; ms?: number; error?: string; stepCount?: number };
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   const body = await res.json().catch(() => ({}));
@@ -60,6 +68,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+export const adk = {
+  team: () => req<AdkTeam>("/api/adk/team"),
+  start: (good: string, qty: number, buyer_id = "annapoorna") => req<AdkRun>("/api/adk/runs", post({ good, qty, buyer_id })),
+  get: (id: string) => req<AdkRun>(`/api/adk/runs/${id}`),
+  resume: (id: string) => req<AdkRun>(`/api/adk/runs/${id}/resume`, { method: "POST" }),
+  runs: () => req<AdkRun[]>("/api/adk/runs"),
+};
 
 export const audit = {
   summary: (days: number, bots = false) => req<AuditSummary>(`/api/audit/summary?days=${days}&bots=${bots}`),

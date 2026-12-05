@@ -555,6 +555,60 @@ def audit_export(days: int = 30) -> Response:
     return Response(audit.csv_text(days), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=toli-audit.csv"})
 
 
+# ---- ADK agent team (Google Agent Development Kit) -----------------------------------------------
+# Orchestrator + Fusion, Caller, Deal, Human, Credit (A2A), Pay, Vision (A2A). See app/adk/team.py.
+from .adk import team as adk_team  # noqa: E402
+
+adk_team.mount_a2a(app)  # A2A JSON-RPC + agent cards at /a2a/credit and /a2a/vision (before the web catch-all)
+
+
+class AdkRunIn(BaseModel):
+    buyer_id: str = Field(default="annapoorna", max_length=40)
+    good: str = Field(default="onion", max_length=40)
+    qty: float = Field(default=150, gt=0, le=100000)
+    needed_by: str = Field(default="", max_length=20)
+
+
+@app.get("/api/adk/team")
+def adk_team_info() -> dict:
+    return adk_team.team()
+
+
+@app.post("/api/adk/runs")
+async def adk_run(body: AdkRunIn) -> dict:
+    try:
+        return await adk_team.start(body.buyer_id, body.good, body.qty, body.needed_by)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.get("/api/adk/runs")
+async def adk_runs(limit: int = 10) -> list[dict]:
+    return await adk_team.recent(max(1, min(limit, 50)))
+
+
+@app.get("/api/adk/runs/{run_id}")
+async def adk_run_get(run_id: str) -> dict:
+    r = await adk_team.get(run_id)
+    if not r:
+        raise HTTPException(404, "No such run")
+    return r
+
+
+@app.post("/api/adk/runs/{run_id}/resume")
+async def adk_run_resume(run_id: str) -> dict:
+    try:
+        return await adk_team.resume(run_id)
+    except KeyError as e:
+        raise HTTPException(404, "No such run") from e
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 # ---- Web app (built PWA) -----------------------------------------------------------------------
 
 if os.path.isdir(config.STATIC_DIR):

@@ -582,7 +582,46 @@ def undo_last() -> dict:
 
 # ---- registry + action log ------------------------------------------------------------------------------
 
+def check_policy(pool_id: str, seller_id: str) -> dict:
+    """Read-only: what the buyers' rules say about this seller's latest quote (code, not the model)."""
+    p, x = _pool(pool_id), _seller(seller_id)
+    q = p["quotes"].get(x.id)
+    if not q:
+        raise ToolError(f"No quote from {x.name}")
+    issues = _policy_issues(p, x, q["price"])
+    hard = [i for i in issues if "cash in advance" in i]
+    return {"seller": x.id, "sellerName": x.name, "price": q["price"], "total": q["total"], "issues": issues,
+            "verdict": "blocked" if hard else ("needs_person" if issues else "auto_ok")}
+
+
+def pool_status(pool_id: str) -> dict:
+    """Read-only: where a pool's journey stands, so the orchestrator knows the next step."""
+    p = _pool(pool_id)
+    s = _load()
+    a = s["approvals"].get(p["approval"] or "")
+    o = s["orders"].get(p["orderId"] or "")
+    stage = "pooling"
+    if p["quotes"]:
+        stage = "quoted"
+    if a:
+        stage = {"pending": "waiting_for_person", "approved": "approved", "rejected": "rejected"}[a["status"]]
+    if o:
+        stage = "ordered"
+        if o["payment"]:
+            stage = "payment_blocked"
+        if o["proof"]:
+            stage = "proof_ok" if o["proof"]["ok"] else "proof_failed"
+        if o["status"] == "settled":
+            stage = "settled"
+    return {"pool_id": p["id"], "good": p["good"], "qty": pool_qty(p), "members": pool_members(p), "stage": stage,
+            "quotes": len(p["quotes"]), "approval": {"id": a["id"], "status": a["status"], "seller": a["seller"]} if a else None,
+            "order": {"id": o["id"], "seller": o["seller"], "status": o["status"], "total": o["total"],
+                      "proofOk": (o["proof"] or {}).get("ok")} if o else None}
+
+
 TOOLS: dict[str, Callable[..., dict]] = {
+    "check_policy": check_policy,
+    "pool_status": pool_status,
     "check_inventory": check_inventory,
     "find_or_create_pool": find_or_create_pool,
     "search_sellers": search_sellers,
@@ -600,9 +639,11 @@ TOOLS: dict[str, Callable[..., dict]] = {
 }
 
 
-def _log(tool: str, args: dict, summary: str, ms: float, ok: bool, actor: str = "agent") -> dict:
+def _log(tool: str, args: dict, summary: str, ms: float, ok: bool, actor: str = "agent", by: str = "") -> dict:
     s = _load()
     entry = {"id": _id("log"), "at": _now(), "tool": tool, "args": args, "summary": summary, "ms": round(ms, 1), "ok": ok, "actor": actor}
+    if by:
+        entry["by"] = by  # which ADK agent called it
     s["log"].append(entry)
     del s["log"][:-LOG_KEEP]
     return entry
@@ -620,12 +661,16 @@ def _summary(tool: str, r: dict) -> str:
         return f"{q['sellerName']}: {inr(q['price'])} ({q['outcome']})"
     if tool == "best_quote":
         return f"best: {r['best']['sellerName']} at {inr(r['best']['price'])}"
+    if tool == "check_policy":
+        return f"{r['sellerName']}: {r['verdict'].replace('_', ' ')}" + (f" ({'; '.join(r['issues'])})" if r["issues"] else "")
+    if tool == "pool_status":
+        return f"stage: {r['stage'].replace('_', ' ')}"
     if tool == "credit_risk_check":
         return f"{r['decision']}, limit {inr(r['limit'])}, score {r['score']}"
     return "done"
 
 
-def run(tool: str, args: dict | None = None, actor: str = "agent") -> tuple[dict, str, bool]:
+def run(tool: str, args: dict | None = None, actor: str = "agent", by: str = "") -> tuple[dict, str, bool]:
     """Run one tool by name, log it with latency, persist. Returns (result, summary, ok)."""
     global _state
     args = {k: v for k, v in (args or {}).items() if v is not None}
@@ -644,6 +689,6 @@ def run(tool: str, args: dict | None = None, actor: str = "agent") -> tuple[dict
         except TypeError as e:
             _state = snapshot_before
             result, ok, summary = {"error": f"Bad arguments for {tool}: {e}"}, False, f"bad arguments ({e})"
-        _log(tool, {k: v for k, v in args.items() if k != "transcript"}, summary, (time.perf_counter() - t0) * 1000, ok, actor)
+        _log(tool, {k: v for k, v in args.items() if k != "transcript"}, summary, (time.perf_counter() - t0) * 1000, ok, actor, by)
         _save()
         return result, summary, ok

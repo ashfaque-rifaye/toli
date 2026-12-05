@@ -16,6 +16,7 @@ Need, spoken in Tanglish → Gemini turns it into an order → join a pool of 38
 | How the AI works | `/ai/agent` (live tool log), `/ai/prices`, `/ai/pools`, `/ai/rules` |
 | Ops desk | `/ops`: approvals, undo, reset |
 | Audit and analytics | `/ops/audit`: who visited when, device, every action, journey funnel, top screens, CSV export |
+| Agent team | `/ai/team`: run the seven ADK agents on a real order and watch every delegation, tool call, A2A hop and guard |
 
 The UI is the "Frame Glass" design: frosted glass over real Chennai market photos, light and dark, desktop and phone.
 
@@ -29,7 +30,7 @@ The UI is the "Frame Glass" design: frosted glass over real Chennai market photo
 | **Gemini Live**, voice | `app/live.py`: browser mic ↔ Live API over WebSocket, with the tools | Built (browser). Phone leg: next |
 | **Vision Proof** | `app/desk/proof.py`: Gemini reads the photo, then `verify_delivery` (code) decides | Built |
 | **AI Studio key first, Vertex AI fallback, daily cap** | `app/gemini.py`, `TOLI_DAILY_LLM_CAP` | Built |
-| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta`, `desk_calls`, `audit_events`, `audit_visitors` (Native mode, asia-south1) | Built |
+| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta`, `desk_calls`, `audit_events`, `audit_visitors`, `adk_runs` (Native mode, asia-south1) | Built |
 | **Cloud Storage**, proof photos | `app/desk/photos.py`: private bucket, `proof/{order}/{time}.jpg` | Built |
 | **Code holds the money** | `app/desk/engine.py`: price caps, terms, approval gate, payment hold and release are plain code. The model never sets a price or approves. | Built |
 | **Human in the loop** | `request_approval` → `/api/desk/approvals/{id}` (a person only) → `place_order` | Built |
@@ -40,7 +41,7 @@ The UI is the "Frame Glass" design: frosted glass over real Chennai market photo
 | **Fallbacks** | Provider → other provider; no answer → next phone and next seller; Live drop → session resumption with "one moment"; barge-in clears Toli's audio | Built |
 | **Audit trail and analytics** | `app/audit.py`, `web/src/fg/track.ts`: each screen opened, time on it, sign-ins and every API change, tied to an anonymous visitor id. Firestore `audit_events` (90-day TTL) and `audit_visitors`; phones and IPs masked; no outside analytics service | Built |
 | **Cloud Run** (asia-south1) + **Secret Manager** | Service `toli`, 2 vCPU / 2 GiB, gen2, one warm instance, own service account `toli-run` (Firestore, Vertex AI, logging, bucket writes only). Gemini and phone keys come from Secret Manager. | Live |
-| **ADK agent team over A2A** (Orchestrator, Fusion, Caller, Deal, Vision, Pay, Credit, Human) | One agent with the same tools today | Planned |
+| **ADK agent team over A2A** (Orchestrator, Fusion, Caller, Deal, Human, Credit, Pay, Vision) | `app/adk/`: Google ADK 2.16 `LlmAgent`s; the orchestrator delegates with `AgentTool`; Credit and Vision run as their own A2A servers (`/a2a/credit`, `/a2a/vision`, agent cards at `.well-known/agent-card.json`) and are called through `RemoteA2aAgent`. A `ToliGuard` plugin traces every step and blocks out-of-scope tools, releases without photo proof, and prompt injection. Runs pause for a person's approval and a delivery photo, then resume; saved in Firestore `adk_runs`. Screen: `/ai/team`; API: `/api/adk/*` | Built |
 | **Model Armor**, evaluation gates | – | Planned |
 
 Run locally with `TOLI_STORE=json`, or point at Firestore with `TOLI_STORE=firestore` (uses your gcloud Application Default Credentials).

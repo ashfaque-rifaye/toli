@@ -114,3 +114,50 @@ html { scroll-behavior: smooth; }
 }
 /* inside a card the step tracker wraps instead of clipping */
 .fg .card .fgSteps { flex-wrap: wrap; row-gap: 10px; }
+
+/* ---- homepage (Home.tsx): one scrolling page ------------------------------------------------ */
+.fg.fgHome { padding-top: 18px; }
+.fg .fgTop, .fg .gl.fgTop { position: sticky; top: 12px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px 8px 16px; border-radius: 999px; margin: 0 0 18px; }
+.fg.fgPage.fgHome { overflow: clip; }
+.fg .fgTopLink { background: none; border: 0; padding: 10px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.fg .fgTopLink:hover { background: var(--acs); }
+.fg .fgHomeHero { min-height: 800px; height: calc(100vh - 100px); max-height: 940px; }
+.fg .fgHeroCopy { position: absolute; left: 64px; bottom: 250px; max-width: 640px; z-index: 3; }
+.fg .fgHomeTitle { font-size: clamp(52px, 6.2vw, 92px); line-height: .92; margin: 18px 0 0; color: #fff; }
+.fg .fgHomePara { color: rgba(255, 255, 255, .92); font-size: 18px; line-height: 1.55; margin: 22px 0 0; max-width: 520px; }
+.fg .fgOnPhoto { color: #fff; border-color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .08); backdrop-filter: blur(8px); }
+.fg .fgHomePool { position: absolute; left: 0; bottom: 0; width: 440px; }
+.fg .gl.fgHomeDeal { position: absolute; right: 26px; bottom: 26px; width: 380px; }
+.fg .fgNumbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.fg .fgSec { margin-top: 96px; scroll-margin-top: 90px; }
+.fg .fgSecHead { max-width: 640px; margin-bottom: 34px; }
+.fg .fgSecTitle { font-size: clamp(40px, 4.6vw, 64px); line-height: 1; letter-spacing: -.035em; margin-top: 12px; }
+.fg .fgGrid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.fg .fgGrid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.fg .fgGrid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fg .fgSplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.fg .fgAgents { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: stretch; }
+.fg .fgTeamGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.fg .fgPhotoCard { position: relative; min-height: 520px; border-radius: 40px; background-size: cover; background-position: center 30%; border: 10px solid var(--s); box-shadow: var(--sh); }
+.fg .fgFaq summary { list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+.fg .fgFaq summary::after { content: "+"; font-size: 22px; line-height: 1; color: var(--ac); }
+.fg .fgFaq[open] summary::after { content: "–"; }
+.fg .fgFoot { margin-bottom: 10px; }
+@media (max-width: 1200px) {
+  .fg .fgTeamGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fg .fgGrid4, .fg .fgNumbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fg .fgHomeDeal { display: none; }
+}
+@media (max-width: 900px) {
+  .fg.fgHome { padding: 10px 10px 30px; }
+  .fg .fgTop { top: 6px; padding: 6px 6px 6px 12px; }
+  .fg .fgHomeHero { height: auto; min-height: 0; max-height: none; }
+  .fg .fgHeroCopy { position: relative; left: auto; top: auto; bottom: auto; padding: 110px 22px 26px; }
+  .fg .fgHomeTitle { font-size: 50px; }
+  .fg .fgHomePara { font-size: 16px; }
+  .fg .fgHomePool { position: relative; width: auto; border-radius: 30px !important; margin: 0 10px 10px; }
+  .fg .fgSec { margin-top: 64px; }
+  .fg .fgGrid4, .fg .fgGrid3, .fg .fgGrid2, .fg .fgNumbers, .fg .fgSplit, .fg .fgAgents, .fg .fgTeamGrid { grid-template-columns: minmax(0, 1fr); }
+  .fg .fgSplit { gap: 28px; }
+  .fg .fgPhotoCard { min-height: 380px; }
+}

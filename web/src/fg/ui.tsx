@@ -139,7 +139,7 @@ export function Toast({ text }: { text: string | null }) {
 // ---------------------------------------------------------------- navigation
 export type NavItem = [IconName, string, string]; // icon, label, path
 export const BUYER_NAV: NavItem[] = [["home", "Home", "/app"], ["grid", "Pools", "/app/pools"], ["phone", "Calls", "/app/calls"], ["camera", "Proof", "/app/proof"], ["chart", "Insights", "/app/insights"]];
-export const AI_NAV: NavItem[] = [["spark", "Agent", "/ai/agent"], ["chart", "Prices", "/ai/prices"], ["users", "Pools", "/ai/pools"], ["shield", "Rules", "/ai/rules"], ["phone", "Desk", "/ops"], ["eye", "Audit", "/ops/audit"]];
+export const AI_NAV: NavItem[] = [["route", "Agent team", "/ai/team"], ["spark", "Tool log", "/ai/agent"], ["chart", "Prices", "/ai/prices"], ["users", "Pools", "/ai/pools"], ["shield", "Rules", "/ai/rules"], ["phone", "Desk", "/ops"], ["eye", "Audit", "/ops/audit"]];
 export const SELL_NAV: NavItem[] = [["home", "Home", "/seller"], ["basket", "Requests", "/seller/request"], ["truck", "Dispatch", "/seller/dispatch"], ["wallet", "Payouts", "/seller/payouts"], ["chat", "Buyer app", "/app"]];
 const PHONE_NAV: NavItem[] = [["home", "Home", "/app"], ["grid", "Pools", "/app/pools"], ["mic", "Talk", "/app/need"], ["camera", "Proof", "/app/proof"], ["users", "Me", "/app/insights"]];
 

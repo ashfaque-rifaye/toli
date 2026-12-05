@@ -9,6 +9,7 @@ import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pa
 import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
 import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
 import { Audit } from "./fg/pages/Audit";
+import { Team } from "./fg/pages/Team";
 
 const LegacyApp = lazy(() => import("./legacy/LegacyApp"));
 const LEGACY = ["/legacy", "/cars", "/xray", "/ask", "/tolis", "/dealer"];
@@ -57,7 +58,8 @@ export default function App() {
         <Route path="/seller/request" element={<SellerRequest />} />
         <Route path="/seller/dispatch" element={<Dispatch />} />
         <Route path="/seller/payouts" element={<Payouts />} />
-        <Route path="/ai" element={<Agent />} />
+        <Route path="/ai" element={<Team />} />
+        <Route path="/ai/team" element={<Team />} />
         <Route path="/ai/agent" element={<Agent />} />
         <Route path="/ai/prices" element={<Prices />} />
         <Route path="/ai/pools" element={<Pools />} />

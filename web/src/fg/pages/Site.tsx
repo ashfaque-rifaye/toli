@@ -1,154 +1,18 @@
-// Website (canvas M1–M4) and sign-in / onboarding (A1–A6), in Frame Glass.
+// Website (canvas M1: the homepage) and sign-in / onboarding (A1–A6), in Frame Glass.
 import { useFlowNav } from "../flow";
 import { identify } from "../track";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { listen, sttSupported } from "../../voice";
+import { Home } from "./Home";
 import { useFg } from "../store";
-import { Avs, Corner, Field, Ic, Logo, Page, ph, Wave } from "../ui";
-import type { IconName } from "../icons";
+import { Ic, Logo, Page, ph, Wave } from "../ui";
 
-// ================================================================ marketing frame (fg_site.hero_frame)
-function Hero({ photo, ghost, para, tab, children, pos = "center", gs = 104, left, right, page }: {
-  photo: string; ghost: ReactNode; para: string; tab: ReactNode; children: ReactNode; pos?: string; gs?: number; left?: ReactNode; right?: ReactNode; page: number;
-}) {
-  const nav = useFlowNav();
-  const PAGES = ["/", "/how", "/sellers", "/pricing"];
-  const next = PAGES[(page + 1) % PAGES.length];
-  return (
-    <Page photo={photo}>
-      <header style={{ position: "relative", zIndex: 2, display: "flex", justifyContent: "space-between", fontSize: 22, margin: "0 30px 20px", color: "var(--ink)" }}>
-        <span>TOLI · CHENNAI</span>
-        <nav aria-label="Site" className="row fgHide" style={{ gap: 22, fontSize: 15, fontWeight: 600 }}>
-          {[["/how", "How it works"], ["/sellers", "For sellers"], ["/pricing", "Pricing"], ["/signin", "Sign in"]].map(([to, t]) => <Link key={to} to={to}>{t}</Link>)}
-        </nav>
-      </header>
-      <main className="frame fgFrame" style={{ minHeight: "calc(100vh - 170px)", ["--gs" as any]: `${gs}px` }}>
-        <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos, maxHeight: "none" }} />
-        <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,var(--m0),rgba(0,0,0,0) 45%),linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 45%)" }} />
-        <div className="fgPills">
-          {left ?? <Link className="pill" to="/" style={{ position: "absolute", left: 24, top: 14, zIndex: 4, padding: "0 22px 0 12px" }}><Logo /></Link>}
-          {right ?? <Link className="pill" to="/signin" style={{ position: "absolute", right: 24, top: 14, zIndex: 4 }}>Start free <Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>}
-        </div>
-        <div className="tab">{tab}</div>
-        <h1 className="ghost fgHeroGhost">{ghost}</h1>
-        <p className="fgHeroPara" style={{ top: 150 + gs * 2 }}>{para}</p>
-        {children}
-      </main>
-      <footer style={{ position: "relative", zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center", margin: "20px 30px 0", fontSize: 22 }}>
-        <Link to="/app/need" className="row">Talk to Toli <Ic n="mic" s={22} /></Link>
-        <button className="btn2" onClick={() => nav(next)} style={{ fontSize: 18 }}>Next »</button>
-      </footer>
-    </Page>
-  );
-}
-
-function BottomCard({ title, text, big, small, keys, to }: { title: string; text: string; big: string; small: string; keys: string[]; to: string }) {
-  return (
-    <>
-      <div className="fgHeroCards" style={{ position: "absolute", left: 0, bottom: 0, width: 480, height: 290, background: "var(--s)", borderRadius: "0 44px 0 0", padding: "30px 34px 0 44px", zIndex: 3 }}>
-        <h2 className="h" style={{ fontSize: 23, marginBottom: 10 }}>{title}</h2>
-        <p className="mt" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{text}</p>
-        <div className="row sb" style={{ marginTop: 24 }}>
-          <span><b style={{ fontSize: 56, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1 }}>{big}</b><br /><span style={{ fontSize: 12, fontWeight: 700 }}>{small}</span></span>
-          <span className="row" style={{ gap: 0 }}><Avs keys={keys} size={42} /><Link className="cb" to={to} aria-label="Open" style={{ marginLeft: -6 }}><Ic n="ur" s={18} /></Link></span>
-        </div>
-      </div>
-      <span className="fgHide"><Corner left="480px" bottom="0" at="100% 0" /></span>
-    </>
-  );
-}
-
-function GlassCard({ title, place, text, facts }: { title: string; place: string; text: string; facts: [IconName, string][] }) {
-  return (
-    <div className="gl fgHeroCards" style={{ position: "absolute", right: 26, bottom: 26, width: 400, borderRadius: 38, padding: 28, zIndex: 3 }}>
-      <div className="row sb" style={{ alignItems: "flex-start" }}>
-        <span><b style={{ fontSize: 22, fontWeight: 700 }}>{title}</b><br /><span className="mt row" style={{ fontSize: 13, gap: 6, marginTop: 8 }}><Ic n="pin" s={14} />{place}</span></span>
-      </div>
-      <p className="mt" style={{ fontSize: 13, lineHeight: 1.5, margin: "14px 0" }}>{text}</p>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "9px 14px", fontSize: 13, fontWeight: 600 }}>
-        {facts.map(([n, t]) => <span key={t} className="row" style={{ gap: 7 }}><Ic n={n} s={15} />{t}</span>)}
-      </div>
-    </div>
-  );
-}
-
-export function Landing() {
-  return (
-    <Hero page={0} photo="vegshop" pos="center 45%" ghost={<>Buy Together,<br />Pay On Proof</>}
-      para="Kitchens, kiranas and housing societies pool what they buy. Toli calls the mandi, bargains in Tanglish, and pays only when the photo proves the goods."
-      tab={<><Field icon="pin" label="Area" value="Anna Nagar" /><Field icon="basket" label="Goods" value="Red onion" /><Field icon="rupee" label="Max price" value="₹31 / kg" /></>}
-      left={<Link className="pill" to="/signin" style={{ position: "absolute", left: 78, top: 18, width: 176, zIndex: 4, gap: 22 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} />Buy</Link>}
-      right={<Link className="pill" to="/sellers" style={{ position: "absolute", right: 78, top: 18, width: 176, zIndex: 4, justifyContent: "space-between" }}>Sell<Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>}>
-      <BottomCard title="Find Your Pool" text="Say what you need. Toli matches you with kitchens near you buying the same thing this week." big="38+" small="Kitchens this week" keys={["kitchen", "selvi", "royal"]} to="/signin" />
-      <GlassCard title="Murugan Onion Traders" place="Koyambedu Market, Chennai" text="Phone-only wholesaler. Toli called, bargained the pool price down, and he said “Deal”." facts={[["basket", "5,557 kg"], ["rupee", "Pool price"], ["camera", "Grade A"], ["phone", "Phone only"]]} />
-    </Hero>
-  );
-}
-
-export function How() {
-  const steps: [IconName, string, string, string][] = [
-    ["mic", "Say it", "Call or speak in the app: “150 kilo onion by Friday.” Gemini turns it into a clean order.", "kitchen"],
-    ["users", "Pool", "Toli finds kitchens nearby buying the same thing and joins them into one big order.", "society"],
-    ["phone", "Bargain", "Toli phones phone-only wholesalers at Koyambedu and bargains in Tamil and English.", "murugan"],
-    ["camera", "Pay on proof", "Money waits safely. Toli pays the seller only after the delivery photo passes the quality check.", "onion"]];
-  return (
-    <Hero page={1} photo="mkt4" pos="center 30%" gs={96} ghost={<>One Order,<br />Many Kitchens</>} para="Four steps, one voice. You talk, Toli does the running around, and you keep the savings."
-      tab={<>{["Say it", "Pool", "Bargain", "Pay on proof"].map((t, i) => <span key={t} className="row" style={{ gap: 8, fontWeight: i ? 600 : 800, fontSize: 15 }}><span style={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, background: i ? "var(--acs)" : "var(--ac)", color: i ? undefined : "var(--aci)" }}>{i + 1}</span>{t}</span>)}</>}>
-      <div className="grid4 fgHeroCards" style={{ position: "absolute", left: 124, right: 28, bottom: 28, display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 16, zIndex: 3, background: "none" }}>
-        {steps.map(([n, t, d, k], i) => (
-          <article key={t} className={i ? "card" : "gl"} style={{ borderRadius: 32, padding: 0, overflow: "hidden" }}>
-            <img src={ph(k)} alt="" style={{ width: "100%", height: 150, objectFit: "cover", display: "block" }} />
-            <div style={{ padding: "20px 22px 24px" }}>
-              <span className="row" style={{ gap: 10 }}><span className="rb on" style={{ width: 40, height: 40 }}><Ic n={n} s={17} /></span><b className="mono lbl">STEP {i + 1}</b></span>
-              <h3 className="h" style={{ fontSize: 22, margin: "14px 0 6px" }}>{t}</h3><p className="mt" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{d}</p>
-            </div>
-          </article>
-        ))}
-      </div>
-    </Hero>
-  );
-}
-
-export function Sellers() {
-  return (
-    <Hero page={2} photo="porters" pos="center 30%" ghost={<>Sell More,<br />Chase Less</>} para="For phone-only wholesalers: Toli calls you with pooled orders, agrees the price on the call, and pays on photo proof."
-      tab={<><Field icon="store" label="Market" value="Koyambedu" /><Field icon="basket" label="You sell" value="Onion, tomato" /><Field icon="truck" label="Delivery" value="Own tempo" /></>}
-      left={<Link className="pill" to="/" style={{ position: "absolute", left: 78, top: 18, width: 176, zIndex: 4, gap: 22 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} />Buyers</Link>}
-      right={<Link className="pill" to="/seller" style={{ position: "absolute", right: 78, top: 18, width: 176, zIndex: 4, justifyContent: "space-between" }}>Join<Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>}>
-      <BottomCard title="Big Orders, One Call" text="Toli brings 30 to 60 kitchens as one order. You answer the phone like always. No app needed." big="₹1.6L" small="Typical pooled order" keys={["murugan", "selvi", "royal"]} to="/seller" />
-      <GlassCard title="Why wholesalers say yes" place="Koyambedu and Madhavaram" text="Paid the same day the photo is checked. Money is blocked before you load the truck, so you never chase payment." facts={[["phone", "Works on any phone"], ["globe", "Tamil, English"], ["wallet", "Same-day pay"], ["shield", "Money blocked first"]]} />
-    </Hero>
-  );
-}
-
-export function Pricing() {
-  const plans: [string, string, string, string[], boolean][] = [
-    ["Kitchen", "Free", "pay 1% only on savings", ["Unlimited pools", "Voice ordering", "Photo proof"], false],
-    ["Kirana", "₹499", "a month, plus 1% of savings", ["Everything in Kitchen", "Credit up to ₹50,000", "Weekly price report"], true],
-    ["Society", "₹2,999", "a month for 400 flats", ["Resident group buying", "Committee approvals", "Monthly statements"], false]];
-  return (
-    <Hero page={3} photo="tomato2" pos="center 60%" gs={96} ghost={<>Fair Prices,<br />Safe Money</>} para="Toli is paid only when you save. Money stays blocked in your own bank until the goods check out."
-      tab={<>{([["lock", "Money held"], ["camera", "Photo proof"], ["users", "You approve"]] as [IconName, string][]).map(([n, t]) => <span key={t} className="row" style={{ gap: 8, fontWeight: 700, fontSize: 15 }}><Ic n={n} s={18} c="var(--ac)" />{t}</span>)}</>}>
-      <div className="grid4 fgHeroCards" style={{ position: "absolute", left: 124, right: 28, bottom: 28, display: "grid", gridTemplateColumns: "1.1fr 1fr 1fr 1fr", gap: 16, zIndex: 3, background: "none" }}>
-        <div className="gl" style={{ borderRadius: 32, padding: 26 }}>
-          <b className="lbl">THREE PROMISES</b>
-          {([["lock", "Held, not paid", "Your money waits in your own bank until the goods check out."], ["camera", "Paid on proof", "Gemini checks the delivery photo before release."], ["users", "Your rules", "Anything outside your rules waits for your yes."]] as [IconName, string, string][]).map(([n, t, d]) => (
-            <div key={t} className="row" style={{ alignItems: "flex-start", marginTop: 16 }}><span className="rb on" style={{ width: 38, height: 38 }}><Ic n={n} s={16} /></span><span><b>{t}</b><br /><span className="mt" style={{ fontSize: 13 }}>{d}</span></span></div>
-          ))}
-        </div>
-        {plans.map(([n, p, sub, feats, hot]) => (
-          <div key={n} className="card" style={{ borderRadius: 32, padding: 26, outline: hot ? "3px solid var(--ac)" : undefined }}>
-            <div className="row sb"><b style={{ fontSize: 20 }}>{n}</b>{hot && <span className="chip">Most picked</span>}</div>
-            <p style={{ margin: "16px 0 0" }}><b style={{ fontSize: 42, letterSpacing: "-.03em" }}>{p}</b></p><p className="mt" style={{ margin: "2px 0 16px", fontSize: 13 }}>{sub}</p><hr className="hr" />
-            {feats.map((f) => <p key={f} className="row" style={{ gap: 8, margin: "12px 0 0", fontSize: 14 }}><Ic n="check" s={15} c="var(--ok)" w={2.4} />{f}</p>)}
-            <Link className={hot ? "btn" : "btn2"} to="/signin" style={{ width: "100%", marginTop: 20 }}>Start free</Link>
-          </div>
-        ))}
-      </div>
-    </Hero>
-  );
-}
+// ================================================================ website: one scrolling homepage (Home.tsx)
+export const Landing = () => <Home />;
+export const How = () => <Home section="how" />;
+export const Sellers = () => <Home section="sellers" />;
+export const Pricing = () => <Home section="pricing" />;
 
 // ================================================================ sign-in and onboarding (fg_auth)
 const ONB = ["Phone", "Code", "Role", "Business", "Voice", "Rules"];
