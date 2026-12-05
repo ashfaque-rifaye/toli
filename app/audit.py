@@ -170,7 +170,7 @@ def _backend() -> _Local | _Firestore:
     return _Local()
 
 
-_lock = threading.Lock()
+_lock = threading.RLock()  # re-entrant: summary() holds it while _ensure() may load
 _events: list[dict] | None = None
 _store: _Local | _Firestore | None = None
 

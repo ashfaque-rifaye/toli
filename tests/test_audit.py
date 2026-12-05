@@ -66,3 +66,10 @@ def test_visits_actions_and_summary():
 def test_bad_events_are_refused():
     assert client.post("/api/audit/event", json={"kind": "hack", "vid": "visitor-aaaa"}).status_code == 422
     assert client.post("/api/audit/event", json={"kind": "view", "vid": "x"}).status_code == 422
+
+
+def test_summary_on_a_cold_start():
+    """The first call after a restart loads the events while holding the lock (was a deadlock)."""
+    audit.reset_cache()
+    assert audit.summary(7)["kpi"]["views"] == 0
+    assert audit.events(limit=5) == []
