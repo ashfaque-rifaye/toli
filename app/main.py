@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket
 from fastapi import Form
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, gemini, store
+from . import audit, config, gemini, store
 from .agent import AgentReply, ChatMsg
 from .agent import respond as agent_respond
 from .intake import parse_want
@@ -480,6 +481,78 @@ async def exotel_stream(ws: WebSocket) -> None:
     from . import phone
 
     await phone.stream(ws, "exotel")
+
+
+# ---- Audit trail and visitor analytics -----------------------------------------------------------
+# The browser sends a "view" when a screen opens and a "leave" when it closes; the middleware records every
+# change made through the API. Stored in Firestore (audit_events, audit_visitors); see app/audit.py.
+
+
+def _who(request: Request) -> dict:
+    h = request.headers
+    return {"vid": h.get("x-toli-visitor", ""), "sid": h.get("x-toli-session", ""), "ua": h.get("user-agent", ""),
+            "ip": h.get("x-forwarded-for") or (request.client.host if request.client else "")}
+
+
+@app.middleware("http")
+async def audit_actions(request: Request, call_next):
+    if not audit.tracked(request.method, request.url.path):
+        return await call_next(request)
+    t0 = time.perf_counter()
+    status = 500
+    try:
+        resp = await call_next(request)
+        status = resp.status_code
+        return resp
+    finally:
+        ms = round((time.perf_counter() - t0) * 1000)
+        w = _who(request)
+        asyncio.get_running_loop().run_in_executor(None, lambda: audit.record(
+            "action", vid=w["vid"], sid=w["sid"], ua=w["ua"], ip=w["ip"], path=request.url.path,
+            detail=audit.action_label(request.url.path), extra={"status": status, "ms": ms, "method": request.method}))
+
+
+class AuditIn(BaseModel):
+    kind: str = Field(pattern="^(view|leave|identify)$")
+    vid: str = Field(min_length=4, max_length=40)
+    sid: str = Field(default="", max_length=40)
+    path: str = Field(default="", max_length=160)
+    ref: str = Field(default="", max_length=300)
+    ms: float | None = None
+    lang: str = Field(default="", max_length=20)
+    tz: str = Field(default="", max_length=40)
+    screen: str = Field(default="", max_length=20)
+    theme: str = Field(default="", max_length=10)
+    phone: str = Field(default="", max_length=20)
+    role: str = Field(default="", max_length=40)
+    business: str = Field(default="", max_length=80)
+
+
+@app.post("/api/audit/event", status_code=204)
+async def audit_event(body: AuditIn, request: Request) -> Response:
+    w = _who(request)
+    extra = {"ref": body.ref, "lang": body.lang, "tz": body.tz, "screen": body.screen, "theme": body.theme,
+             "phone": audit.mask_phone(body.phone), "role": body.role, "business": body.business}
+    if body.ms is not None:
+        extra["ms"] = round(max(0.0, min(body.ms, 6 * 3600 * 1000)))
+    detail = {"view": "Opened", "leave": "Left", "identify": "Signed in / onboarded"}[body.kind]
+    await asyncio.to_thread(audit.record, body.kind, vid=body.vid, sid=body.sid, path=body.path, ua=w["ua"], ip=w["ip"], detail=detail, extra=extra)
+    return Response(status_code=204)
+
+
+@app.get("/api/audit/summary")
+def audit_summary(days: int = 14, bots: bool = False) -> dict:
+    return audit.summary(days, bots)
+
+
+@app.get("/api/audit/events")
+def audit_events(limit: int = 200, kind: str = "", vid: str = "", bots: bool = False, before: str = "") -> list[dict]:
+    return audit.events(max(1, min(limit, 1000)), kind, vid, bots, before)
+
+
+@app.get("/api/audit/export.csv", include_in_schema=False)
+def audit_export(days: int = 30) -> Response:
+    return Response(audit.csv_text(days), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=toli-audit.csv"})
 
 
 # ---- Web app (built PWA) -----------------------------------------------------------------------

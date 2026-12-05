@@ -38,6 +38,21 @@ export type ToolResult = { ok: boolean; summary: string; result: any };
 export type DeskReply = { text: string; steps: { tool: string; args: any; summary: string; ok: boolean }[]; cards: any[]; proposal: any; source: string };
 export type ProofResult = { ok: boolean; summary: string; source: string; reading: { what: string; grade: string; defects: string[]; vin?: string | null; odometer_km?: number | null; matches_order: boolean }; result: any };
 
+export type Kv = { k: string; n: number };
+export type AuditVisitor = { vid: string; tag: string; firstSeen: string; lastSeen: string; views: number; actions: number; sessions: number; returning: boolean;
+  device: string; os: string; browser: string; ip: string; lastPath: string; phone: string; role: string; business: string; lang: string; tz: string };
+export type AuditSummary = {
+  storage: string; days: number; since: string; tz: string; botsHidden: number;
+  kpi: { visitors: number; newVisitors: number; returning: number; sessions: number; views: number; viewsPerSession: number; medianSessionSec: number;
+    bounceRate: number; actions: number; actionErrors: number; actionP50: number | null; actionP95: number | null; signIns: number };
+  byDay: { day: string; views: number; visitors: number; actions: number }[]; byHour: number[];
+  pages: { path: string; area: string; views: number; visitors: number; medianSec: number | null }[];
+  areas: Kv[]; funnel: { step: string; path: string; sessions: number }[]; devices: Kv[]; browsers: Kv[]; os: Kv[]; languages: Kv[];
+  referrers: Kv[]; themes: Kv[]; screens: Kv[]; actionsByType: Kv[]; visitors: AuditVisitor[];
+};
+export type AuditEvent = { id: string; at: string; kind: "view" | "leave" | "identify" | "action"; vid: string; sid: string; path: string; detail: string;
+  device: string; os: string; browser: string; ip: string; bot: boolean; status?: number; ms?: number; method?: string; phone?: string; role?: string; business?: string; ref?: string };
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   const body = await res.json().catch(() => ({}));
@@ -45,6 +60,12 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+export const audit = {
+  summary: (days: number, bots = false) => req<AuditSummary>(`/api/audit/summary?days=${days}&bots=${bots}`),
+  events: (q: { kind?: string; vid?: string; before?: string; limit?: number; bots?: boolean }) =>
+    req<AuditEvent[]>(`/api/audit/events?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`),
+};
 
 export const desk = {
   state: () => req<DeskState>("/api/desk"),

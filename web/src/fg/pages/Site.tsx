@@ -1,5 +1,6 @@
 // Website (canvas M1–M4) and sign-in / onboarding (A1–A6), in Frame Glass.
 import { useFlowNav } from "../flow";
+import { identify } from "../track";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { listen, sttSupported } from "../../voice";
@@ -188,15 +189,15 @@ export function SignIn() {
         <span className="row" style={{ height: 56, padding: "0 16px", borderRadius: 18, border: "1.5px solid var(--line)", background: "var(--card)", fontWeight: 700, gap: 6, flex: "none" }}>IN +91</span>
         <input id="ph" type="tel" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
-      <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={phone.replace(/\D/g, "").length < 10} onClick={() => nav("/start/code", { state: { phone } })}>Send code <Ic n="arrow" s={17} /></button>
-      <button className="btn2" style={{ width: "100%", marginTop: 12 }} onClick={() => nav("/start/code", { state: { phone } })}><Ic n="phone" s={17} />Call me with the code</button>
+      <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={phone.replace(/\D/g, "").length < 10} onClick={() => { identify({ phone }); nav("/start/code", { state: { phone } }); }}>Send code <Ic n="arrow" s={17} /></button>
+      <button className="btn2" style={{ width: "100%", marginTop: 12 }} onClick={() => { identify({ phone }); nav("/start/code", { state: { phone } }); }}><Ic n="phone" s={17} />Call me with the code</button>
       <div className="row sb" style={{ marginTop: 34, fontSize: 14 }}>
         <span className="mt">Language</span>
         <span className="row" style={{ gap: 8 }} role="radiogroup" aria-label="Language">
           {["English", "தமிழ்", "हिन्दी"].map((l) => <button key={l} role="radio" aria-checked={lang === l} className="chip" onClick={() => setLang(l)} style={lang === l ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{l}</button>)}
         </span>
       </div>
-      <p className="mt" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 34 }}>Demo sign-in: no SMS is sent and any number works. Calls with sellers are recorded to settle disputes.</p>
+      <p className="mt" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 34 }}>Demo sign-in: no SMS is sent and any number works. Calls with sellers are recorded to settle disputes. Toli logs which screens are opened, when and on what device; phone numbers are stored masked.</p>
     </Auth>
   );
 }
@@ -238,6 +239,7 @@ export function Onboard() {
   const nav = useFlowNav();
   const { say } = useFg();
   const [role, setRole] = useState("Restaurant or mess");
+  const [biz, setBiz] = useState("Annapoorna Mess");
   const [buys, setBuys] = useState(new Set(["Onion", "Tomato", "Rice", "Oil"]));
   const [langs, setLangs] = useState(new Set(["Tanglish", "Tamil"]));
   const [rec, setRec] = useState(false);
@@ -266,7 +268,7 @@ export function Onboard() {
             );
           })}
         </div>
-        <button className="btn" style={{ width: "100%", marginTop: 26 }} onClick={() => nav(role === "Wholesaler" ? "/seller" : "/start/business")}>Continue <Ic n="arrow" s={17} /></button>
+        <button className="btn" style={{ width: "100%", marginTop: 26 }} onClick={() => { identify({ role }); nav(role === "Wholesaler" ? "/seller" : "/start/business"); }}>Continue <Ic n="arrow" s={17} /></button>
       </Auth>
     );
   }
@@ -275,7 +277,7 @@ export function Onboard() {
       <Auth photo="tnagar" step={3} ghost={<>Where Do<br />You Cook?</>} sub="Your area decides who you pool with. Kitchens within a few kilometres share one truck.">
         <H2 t="Your business" s="This is printed on bills and shown to sellers." />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
-          <label style={{ gridColumn: "span 2" }}><span className="lbl">Business name</span><input defaultValue="Annapoorna Mess" style={{ marginTop: 7 }} /></label>
+          <label style={{ gridColumn: "span 2" }}><span className="lbl">Business name</span><input value={biz} onChange={(e) => setBiz(e.target.value)} style={{ marginTop: 7 }} /></label>
           <label><span className="lbl">GSTIN (optional)</span><input defaultValue="" placeholder="33ABCDE1234F1Z5" style={{ marginTop: 7 }} /></label>
           <label><span className="lbl">Meals a day</span><input defaultValue="about 600" style={{ marginTop: 7 }} /></label>
           <label style={{ gridColumn: "span 2" }}><span className="lbl">Delivery address</span><input defaultValue="2nd Avenue, Anna Nagar, Chennai 600040" style={{ marginTop: 7 }} /></label>
@@ -284,7 +286,7 @@ export function Onboard() {
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           {["Onion", "Tomato", "Rice", "Toor dal", "Oil", "Green chilli", "Banana leaf"].map((t) => <button key={t} className="chip" aria-pressed={buys.has(t)} onClick={() => tog(buys, t, setBuys)} style={buys.has(t) ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{t}</button>)}
         </div>
-        <button className="btn" style={{ width: "100%", marginTop: 24 }} onClick={() => nav("/start/voice")}>Continue <Ic n="arrow" s={17} /></button>
+        <button className="btn" style={{ width: "100%", marginTop: 24 }} onClick={() => { identify({ business: biz }); nav("/start/voice"); }}>Continue <Ic n="arrow" s={17} /></button>
       </Auth>
     );
   }

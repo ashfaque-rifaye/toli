@@ -15,6 +15,7 @@ Need, spoken in Tanglish → Gemini turns it into an order → join a pool of 38
 | Seller (Murugan, Koyambedu) | `/seller`, `/seller/request`, `/seller/dispatch`, `/seller/payouts` |
 | How the AI works | `/ai/agent` (live tool log), `/ai/prices`, `/ai/pools`, `/ai/rules` |
 | Ops desk | `/ops`: approvals, undo, reset |
+| Audit and analytics | `/ops/audit`: who visited when, device, every action, journey funnel, top screens, CSV export |
 
 The UI is the "Frame Glass" design: frosted glass over real Chennai market photos, light and dark, desktop and phone.
 
@@ -28,7 +29,7 @@ The UI is the "Frame Glass" design: frosted glass over real Chennai market photo
 | **Gemini Live**, voice | `app/live.py`: browser mic ↔ Live API over WebSocket, with the tools | Built (browser). Phone leg: next |
 | **Vision Proof** | `app/desk/proof.py`: Gemini reads the photo, then `verify_delivery` (code) decides | Built |
 | **AI Studio key first, Vertex AI fallback, daily cap** | `app/gemini.py`, `TOLI_DAILY_LLM_CAP` | Built |
-| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta`, `desk_calls` (Native mode, asia-south1) | Built |
+| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta`, `desk_calls`, `audit_events`, `audit_visitors` (Native mode, asia-south1) | Built |
 | **Cloud Storage**, proof photos | `app/desk/photos.py`: private bucket, `proof/{order}/{time}.jpg` | Built |
 | **Code holds the money** | `app/desk/engine.py`: price caps, terms, approval gate, payment hold and release are plain code. The model never sets a price or approves. | Built |
 | **Human in the loop** | `request_approval` → `/api/desk/approvals/{id}` (a person only) → `place_order` | Built |
@@ -37,6 +38,7 @@ The UI is the "Frame Glass" design: frosted glass over real Chennai market photo
 | **Market noise** | High-pass + adaptive noise gate on the 8 kHz line; Gemini Live activity detection at low start sensitivity; line noise logged per call | Built |
 | **Measured call latency** | Per turn: seller stops talking → Toli's first audio. p50/p95 per call in Firestore `desk_calls`, totals at `/api/metrics` | Built |
 | **Fallbacks** | Provider → other provider; no answer → next phone and next seller; Live drop → session resumption with "one moment"; barge-in clears Toli's audio | Built |
+| **Audit trail and analytics** | `app/audit.py`, `web/src/fg/track.ts`: each screen opened, time on it, sign-ins and every API change, tied to an anonymous visitor id. Firestore `audit_events` (90-day TTL) and `audit_visitors`; phones and IPs masked; no outside analytics service | Built |
 | **Cloud Run** (asia-south1) + **Secret Manager** | Service `toli`, 2 vCPU / 2 GiB, gen2, one warm instance, own service account `toli-run` (Firestore, Vertex AI, logging, bucket writes only). Gemini and phone keys come from Secret Manager. | Live |
 | **ADK agent team over A2A** (Orchestrator, Fusion, Caller, Deal, Vision, Pay, Credit, Human) | One agent with the same tools today | Planned |
 | **Model Armor**, evaluation gates | – | Planned |

@@ -2,11 +2,13 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { installFlow } from "./fg/flow";
+import { installTracking, trackView } from "./fg/track";
 import { FgProvider } from "./fg/store";
 import { Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from "./fg/pages/Site";
 import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pay, PoolDetail, Problem, Proof, Track } from "./fg/pages/Buyer";
 import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
 import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
+import { Audit } from "./fg/pages/Audit";
 
 const LegacyApp = lazy(() => import("./legacy/LegacyApp"));
 const LEGACY = ["/legacy", "/cars", "/xray", "/ask", "/tolis", "/dealer"];
@@ -21,6 +23,7 @@ function ScrollTop() {
 
 export default function App() {
   const { pathname } = useLocation();
+  useEffect(() => { installTracking(); trackView(pathname); }, [pathname]);
   if (LEGACY.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return <Suspense fallback={null}><LegacyApp /></Suspense>;
   }
@@ -60,6 +63,7 @@ export default function App() {
         <Route path="/ai/pools" element={<Pools />} />
         <Route path="/ai/rules" element={<Rules />} />
         <Route path="/ops" element={<Ops />} />
+        <Route path="/ops/audit" element={<Audit />} />
         <Route path="*" element={<Landing />} />
       </Routes>
     </FgProvider>
