@@ -16,6 +16,7 @@ Need, spoken in Tanglish → Gemini turns it into an order → join a pool of 38
 | How the AI works | `/ai/agent` (live tool log), `/ai/prices`, `/ai/pools`, `/ai/rules` |
 | Ops desk | `/ops`: approvals, undo, reset |
 | Audit and analytics | `/ops/audit`: who visited when, device, every action, journey funnel, top screens, CSV export |
+| Architecture | `/architecture`: all 35 parts by layer, each with its status and a live check from the running service (`/api/architecture`) |
 | Agent team | `/ai/team`: run the seven ADK agents on a real order and watch every delegation, tool call, A2A hop and guard |
 
 The UI is the "Frame Glass" design: frosted glass over real Chennai market photos, light and dark, desktop and phone.
