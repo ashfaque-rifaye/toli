@@ -23,6 +23,17 @@ export type DeskState = {
   pools: Pool[]; orders: Order[]; approvals: Approval[]; stock: Record<string, Record<string, number>>; ledger: any[]; log: LogEntry[];
   canUndo: boolean; storage?: string; buyers: Buyer[]; sellers: Seller[]; goods: Good[]; indicative: boolean;
 };
+export type PhoneStatus = { providers: string[]; plivo: boolean; exotel: boolean; phones: string[]; liveModels: string[]; maxSeconds: number };
+export type PhoneCall = {
+  id: string; pool: string; seller: string; sellerName: string; person: string; to: string; provider?: string; status: string; ask: number; unit: string;
+  createdAt: string; answeredAt?: string; endedAt?: string; model?: string; connectMs?: number; dialMs?: number; next?: string;
+  transcript: { who: string; text: string; at: string }[]; turns: { at: string; ms: number; toolMs: number }[];
+  fallbacks: { kind: string; at: string; detail: string }[]; events: { at: string; what: string }[];
+  offers?: { price: number; ok: boolean; summary: string; ms: number }[];
+  latency?: { turns: number; p50: number | null; p95: number | null; max: number | null };
+  line?: { noiseFloor: number; peak: number; frames: number; speechFrames: number; filter: string };
+};
+export type Metrics = { calls: number; answered: number; voiceTurnMs: { n: number; p50: number | null; p95: number | null }; toolMs: { n: number; p50: number | null; p95: number | null }; fallbacks: Record<string, number>; storage: string };
 export type ToolResult = { ok: boolean; summary: string; result: any };
 export type DeskReply = { text: string; steps: { tool: string; args: any; summary: string; ok: boolean }[]; cards: any[]; proposal: any; source: string };
 export type ProofResult = { ok: boolean; summary: string; source: string; reading: { what: string; grade: string; defects: string[]; vin?: string | null; odometer_km?: number | null; matches_order: boolean }; result: any };
@@ -41,6 +52,11 @@ export const desk = {
   decide: (id: string, approve: boolean, by: string) => req<Approval>(`/api/desk/approvals/${encodeURIComponent(id)}`, post({ approve, by })),
   chat: (buyer: string, messages: { role: string; text: string }[]) => req<DeskReply>("/api/desk/agent", post({ buyer, messages })),
   reset: () => req<{ ok: boolean }>("/api/desk/reset", { method: "POST" }),
+  phoneStatus: () => req<PhoneStatus>("/api/phone/status"),
+  phoneCall: (pool_id: string, seller_id: string, phone = 0) => req<PhoneCall>("/api/phone/call", post({ pool_id, seller_id, phone })),
+  phoneGet: (id: string) => req<PhoneCall>(`/api/phone/calls/${encodeURIComponent(id)}`),
+  phoneRecent: () => req<PhoneCall[]>("/api/phone/calls"),
+  metrics: () => req<Metrics>("/api/metrics"),
   proof: (orderId: string, photo: Blob, extra: { observed_qty?: number; vin?: string; odometer_km?: number } = {}) => {
     const fd = new FormData();
     fd.append("order_id", orderId);

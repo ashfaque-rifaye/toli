@@ -2,7 +2,7 @@
 import { useFlowNav } from "../flow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { desk, rs, unitRs, units, type Pool, type Quote } from "../../desk/api";
+import { desk, rs, unitRs, units, type PhoneCall, type PhoneStatus, type Pool, type Quote } from "../../desk/api";
 import { listen, speak, sttSupported } from "../../voice";
 import {
   approvalOf, currentPool, firstQuote, goodOf, latestQuotes, ME, myPools, orderOf, PERSON, sellerOf, sleep, stage, useFg,
@@ -320,6 +320,70 @@ export function PoolDetail() {
 
 // ================================================================ B5 Live bargaining call
 type Shown = { seller: string; lines: { who: string; text: string; en: string }[] };
+
+// ---------------------------------------------------------------- the real phone line (Plivo / Exotel into Gemini Live)
+const CALL_STATE: Record<string, [string, string]> = {
+  dialing: ["Dialling", "wnb"], ringing: ["Ringing", "wnb"], "in-call": ["On the call", "okb"], ended: ["Call ended", ""],
+  "no-answer-next": ["No answer · next seller", "wnb"], "no-answer": ["No answer", "bdb"], busy: ["Busy", "bdb"], failed: ["Failed", "bdb"],
+};
+function PhonePanel({ pool }: { pool: Pool }) {
+  const { refresh, say } = useFg();
+  const [st, setSt] = useState<PhoneStatus | null>(null);
+  const [call, setCall] = useState<PhoneCall | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [seller, setSeller] = useState("murugan");
+  useEffect(() => { desk.phoneStatus().then(setSt).catch(() => setSt(null)); }, []);
+  useEffect(() => {
+    if (!call || ["ended", "failed", "no-answer", "busy"].includes(call.status)) return;
+    const t = setInterval(async () => {
+      try {
+        const c = await desk.phoneGet(call.id);
+        if (c.next && c.status === "no-answer-next") { say("No answer: Toli is ringing the next seller"); setCall(await desk.phoneGet(c.next)); }
+        else setCall(c);
+        if (c.offers?.length) refresh();
+      } catch { /* keep polling */ }
+    }, 1200);
+    return () => clearInterval(t);
+  }, [call?.id, call?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function ring() {
+    setBusy(true); setErr(null);
+    try { setCall(await desk.phoneCall(pool.id, seller)); say("Ringing the seller’s phone"); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  const on = st && st.providers.length > 0;
+  const cs = call ? CALL_STATE[call.status] ?? [call.status, ""] : null;
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <Head t="Real phone call" right={cs ? <Chip cls={cs[1]}>{cs[0]}</Chip> : <Chip cls={on ? "okb" : ""}>{on ? `${st!.providers[0]} ready` : "Line off"}</Chip>} />
+      {!call && <>
+        <p className="mt" style={{ margin: "0 0 12px", fontSize: 13, lineHeight: 1.5 }}>Toli rings a real phone through {on ? st!.providers.join(", then ") : "Plivo or Exotel"} and bargains on Gemini Live. Only the team’s demo phones ({st?.phones.join(", ") || "allowlisted"}) can be rung.</p>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }} role="radiogroup" aria-label="Seller to ring">
+          {["murugan", "selvi", "royal"].map((id) => <button key={id} role="radio" aria-checked={seller === id} className="chip" onClick={() => setSeller(id)} style={seller === id ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{id[0].toUpperCase() + id.slice(1)}</button>)}
+        </div>
+        <button className="btn" style={{ width: "100%", marginTop: 14 }} disabled={busy || !on} onClick={ring}><Ic n="phone" s={16} />Ring the seller’s phone</button>
+      </>}
+      {call && <>
+        <p style={{ margin: "0 0 10px", fontSize: 14 }}><b>{call.sellerName}</b> <span className="mt">· {call.to} · {call.provider ?? "…"}{call.model ? ` · ${call.model}` : ""}</span></p>
+        <div className="fgScroll" style={{ maxHeight: 220, display: "flex", flexDirection: "column", gap: 8 }} aria-live="polite">
+          {call.transcript.map((l, i) => <Bubble key={i} who={l.who} text={l.text} me={l.who !== "Toli"} />)}
+          {!call.transcript.length && <span className="mt" style={{ fontSize: 13 }}>{call.status === "in-call" ? "Listening…" : "Waiting for the seller to pick up…"}</span>}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 14 }}>
+          <Stat v={call.latency?.p50 != null ? `${Math.round(call.latency.p50)} ms` : "—"} l="Turn latency p50" />
+          <Stat v={call.latency?.p95 != null ? `${Math.round(call.latency.p95)} ms` : "—"} l="p95" />
+          <Stat v={call.offers?.length ? unitRs(call.offers[call.offers.length - 1].price) : "—"} l={`Heard (ask ${unitRs(call.ask)})`} />
+        </div>
+        {call.fallbacks.map((f, i) => <p key={i} className="row" style={{ gap: 8, margin: "10px 0 0", fontSize: 13 }}><Ic n="route" s={15} c="var(--wn)" /><span><b>Fallback:</b> {f.detail}</span></p>)}
+        {call.line && <p className="fgNote" style={{ margin: "10px 0 0" }}>Line noise floor {Math.round(call.line.noiseFloor)}, speech in {call.line.speechFrames} of {call.line.frames} frames · {call.line.filter}</p>}
+        {["ended", "failed", "no-answer", "busy"].includes(call.status) && <button className="btn2" style={{ width: "100%", marginTop: 12 }} onClick={() => setCall(null)}>Ring again</button>}
+      </>}
+      {err && <p className="fgErr" style={{ marginTop: 12 }}>{err}</p>}
+      <p className="fgNote" style={{ margin: "10px 0 0" }}>Measured on the call and saved in Firestore (desk_calls). Latency: the seller stops talking → Toli’s first audio.</p>
+    </div>
+  );
+}
+
 export function LiveCall() {
   const { state, tool, say } = useFg();
   const nav = useFlowNav();
@@ -399,7 +463,7 @@ export function LiveCall() {
             <Wave n={16} live={running && !paused} />
           </div>
           <div ref={feed} className="fgScroll" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18, maxHeight: 420 }} aria-live="polite">
-            {!shown.length && !running && <p className="mt" style={{ margin: 0 }}>Toli will phone {p.goodName.toLowerCase()} wholesalers at Koyambedu, say it is an AI, ask for the pool price and bargain in Tanglish. The sellers here are simulated; the live phone line is the next step.</p>}
+            {!shown.length && !running && <p className="mt" style={{ margin: 0 }}>Toli will phone {p.goodName.toLowerCase()} wholesalers at Koyambedu, say it is an AI, ask for the pool price and bargain in Tanglish. These three are simulated so the flow is quick; ring a real phone from the panel on the right.</p>}
             {shown.map((sh) => (
               <div key={sh.seller} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <span className="lbl" style={{ marginTop: 6 }}>{sellerOf(state, sh.seller)?.name.toUpperCase()}</span>
@@ -419,6 +483,7 @@ export function LiveCall() {
           {done && <button className="btn" style={{ width: "100%", marginTop: 10 }} onClick={() => nav("/app/offers")}>See all offers <Ic n="arrow" s={17} /></button>}
         </div>
         <div>
+          <PhonePanel pool={p} />
           <div className="card">
             <Head t="Call health" right={<Chip cls="okb">Clear</Chip>} />
             <div className="row" style={{ gap: 24, flexWrap: "wrap" }}>
@@ -426,12 +491,12 @@ export function LiveCall() {
               <Stat v={avg ? `${avg} ms` : "—"} l="Server tool time" />
               <Stat v={`${qs.length}/3`} l="Sellers answered" />
             </div>
-            {[["Phone line", "Exotel, then Plivo", "next step"], ["Noise filter", "market noise", "next step"], ["Gemini Live", "bargaining voice", "in the desk"], ["Rules check", "your limits, in code", avg ? `${avg} ms` : "—"]].map(([a, b, c]) => (
+            {[["Phone line", "Plivo, then Exotel", "live"], ["Noise filter", "high-pass + noise gate", "on the line"], ["Gemini Live", "bargaining voice", "on the line"], ["Rules check", "your limits, in code", avg ? `${avg} ms` : "—"]].map(([a, b, c]) => (
               <div key={a} className="row" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
                 <span style={{ flex: 1 }}><b>{a}</b> <span className="mt">· {b}</span></span><b className="mono" style={{ textAlign: "right" }}>{c}</b>
               </div>
             ))}
-            <p className="fgNote" style={{ margin: "10px 0 0" }}>Only measured numbers are shown. Phone-line timings appear once the gateway is live.</p>
+            <p className="fgNote" style={{ margin: "10px 0 0" }}>Only measured numbers are shown. Phone-call timings are in the panel above.</p>
           </div>
           {advance && (
             <div className="card wnb" style={{ marginTop: 16, padding: "18px 20px", fontSize: 14, lineHeight: 1.5, display: "flex", gap: 12 }}>

@@ -1,7 +1,7 @@
 // How the AI works (canvas I1–I4) and the ops desk (O1). Everything shown is the live desk log and state, nothing staged.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { desk, rs, TOOL_LABEL, unitRs, units, type Good } from "../../desk/api";
+import { desk, rs, TOOL_LABEL, unitRs, units, type Good, type Metrics } from "../../desk/api";
 import { goodOf, ME, useFg } from "../store";
 import { AI_NAV, Bar, Chip, Field, Grid, Head, Ic, Screen, Stat } from "../ui";
 
@@ -35,6 +35,8 @@ function Log({ limit = 40, compact = false }: { limit?: number; compact?: boolea
 // ================================================================ I1 the agent at work
 export function Agent() {
   const { state } = useFg();
+  const [m, setM] = useState<Metrics | null>(null);
+  useEffect(() => { const f = () => desk.metrics().then(setM).catch(() => {}); f(); const t = setInterval(f, 5000); return () => clearInterval(t); }, []);
   const log = state?.log ?? [];
   const tools = new Set(log.map((e) => e.tool)).size;
   const human = log.filter((e) => e.actor === "human").length;
@@ -48,6 +50,15 @@ export function Agent() {
           <div className="card" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
             <Stat v={log.length} l="Steps taken" /><Stat v={tools} l="Different tools" />
             <Stat v={human} l="Decisions by a person" cls="ok" /><Stat v={`${ms} ms`} l="Average step time (measured)" />
+          </div>
+          <div className="card" style={{ marginTop: 16 }}>
+            <Head t="Phone calls, measured" right={<span className="mt" style={{ fontSize: 13 }}>{m?.storage === "firestore" ? "from Firestore" : ""}</span>} />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 14 }}>
+              <Stat v={m ? `${m.answered}/${m.calls}` : "—"} l="Calls answered" />
+              <Stat v={m?.voiceTurnMs.p50 != null ? `${Math.round(m.voiceTurnMs.p50)} ms` : "—"} l="Voice turn p50" />
+              <Stat v={m?.voiceTurnMs.p95 != null ? `${Math.round(m.voiceTurnMs.p95)} ms` : "—"} l="p95" />
+            </div>
+            <p className="mt" style={{ margin: "12px 0 0", fontSize: 13 }}>Fallbacks used: {m && Object.keys(m.fallbacks).length ? Object.entries(m.fallbacks).map(([k, v]) => `${k.replace("_", " ")} ×${v}`).join(", ") : "none yet"}</p>
           </div>
           <div className="gl" style={{ borderRadius: 30, padding: 24, marginTop: 16 }}>
             <b>Who does what</b>

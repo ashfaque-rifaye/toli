@@ -2,7 +2,7 @@
 
 **Buy together. Pay on proof.** Chennai kitchens, kiranas and housing societies pool what they buy. Toli phones the phone-only wholesalers at Koyambedu, bargains in Tamil and English, stops for a person's yes on anything outside the buyer's rules, holds the money in each buyer's own bank, and pays the seller only when Gemini has checked the delivery photo.
 
-Built for **Build with Gemini** (shortlisted 4 Dec 2026). People, sellers and prices in the demo are fictional or indicative, and labelled so.
+Built for **Build with Gemini** (shortlisted 4 Dec 2026). Live: https://toli-163580532635.asia-south1.run.app People, sellers and prices in the demo are fictional or indicative, and labelled so.
 
 ## The journey (what runs today)
 Need, spoken in Tanglish → Gemini turns it into an order → join a pool of 38 kitchens → Toli calls 3 sellers and counters → best quote → **out-of-policy, so a person approves** → order → UPI Reserve Pay block (mock) → delivery → **Gemini reads the photo, code checks it** → payment released → receipt.
@@ -28,13 +28,16 @@ The UI is the "Frame Glass" design: frosted glass over real Chennai market photo
 | **Gemini Live**, voice | `app/live.py`: browser mic ↔ Live API over WebSocket, with the tools | Built (browser). Phone leg: next |
 | **Vision Proof** | `app/desk/proof.py`: Gemini reads the photo, then `verify_delivery` (code) decides | Built |
 | **AI Studio key first, Vertex AI fallback, daily cap** | `app/gemini.py`, `TOLI_DAILY_LLM_CAP` | Built |
-| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta` (Native mode, asia-south1) | Built |
+| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta`, `desk_calls` (Native mode, asia-south1) | Built |
 | **Cloud Storage**, proof photos | `app/desk/photos.py`: private bucket, `proof/{order}/{time}.jpg` | Built |
 | **Code holds the money** | `app/desk/engine.py`: price caps, terms, approval gate, payment hold and release are plain code. The model never sets a price or approves. | Built |
 | **Human in the loop** | `request_approval` → `/api/desk/approvals/{id}` (a person only) → `place_order` | Built |
 | **UPI Reserve Pay** | `secure_payment` / `release_payment` | Mocked |
-| **Exotel / Plivo phone line** + noise filter + measured latency + fallbacks | Phone gateway on Cloud Run (needs a public `wss://` URL) | Next |
-| **Cloud Run** (asia-south1) + **Secret Manager** | `Dockerfile`, `cloudbuild.yaml` | Ready, not deployed |
+| **Exotel / Plivo phone line** | `app/phone.py`: Plivo first (Indian number, stream URL per call), Exotel as fallback. 8 kHz audio ↔ Gemini Live over WebSocket. Only allowlisted demo phones can be rung. | Built |
+| **Market noise** | High-pass + adaptive noise gate on the 8 kHz line; Gemini Live activity detection at low start sensitivity; line noise logged per call | Built |
+| **Measured call latency** | Per turn: seller stops talking → Toli's first audio. p50/p95 per call in Firestore `desk_calls`, totals at `/api/metrics` | Built |
+| **Fallbacks** | Provider → other provider; no answer → next phone and next seller; Live drop → session resumption with "one moment"; barge-in clears Toli's audio | Built |
+| **Cloud Run** (asia-south1) + **Secret Manager** | Service `toli`, 2 vCPU / 2 GiB, gen2, one warm instance, own service account `toli-run` (Firestore, Vertex AI, logging, bucket writes only). Gemini and phone keys come from Secret Manager. | Live |
 | **ADK agent team over A2A** (Orchestrator, Fusion, Caller, Deal, Vision, Pay, Credit, Human) | One agent with the same tools today | Planned |
 | **Model Armor**, evaluation gates | – | Planned |
 

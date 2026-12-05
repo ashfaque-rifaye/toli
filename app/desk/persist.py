@@ -145,3 +145,60 @@ def store() -> JsonStore | FirestoreStore:
     if _store is None:
         _store = FirestoreStore() if backend_name() == "firestore" else JsonStore()
     return _store
+
+
+# ---- phone calls ---------------------------------------------------------------------------------------
+# desk_calls/{callId}: provider, seller, pool, status timeline, transcript, per-turn latency, fallbacks used,
+# line noise. Written while the call runs (a few writes per turn), read by the console and /api/metrics.
+
+CALLS = "desk_calls"
+
+
+class _MemCalls:
+    def __init__(self) -> None:
+        self.docs: dict[str, dict] = {}
+
+    def put(self, doc: dict) -> None:
+        self.docs[doc["id"]] = json.loads(json.dumps(doc, default=str))
+
+    def get(self, call_id: str) -> dict | None:
+        return self.docs.get(call_id)
+
+    def recent(self, n: int = 20) -> list[dict]:
+        return sorted(self.docs.values(), key=lambda d: d.get("createdAt", ""), reverse=True)[:n]
+
+    def clear(self) -> None:
+        self.docs.clear()
+
+
+class _FsCalls:
+    def __init__(self, db) -> None:
+        self.db = db
+
+    def put(self, doc: dict) -> None:
+        self.db.collection(CALLS).document(doc["id"]).set(json.loads(json.dumps(doc, default=str)))
+
+    def get(self, call_id: str) -> dict | None:
+        d = self.db.collection(CALLS).document(call_id).get()
+        return d.to_dict() if d.exists else None
+
+    def recent(self, n: int = 20) -> list[dict]:
+        from google.cloud import firestore
+
+        q = self.db.collection(CALLS).order_by("createdAt", direction=firestore.Query.DESCENDING).limit(n)
+        return [d.to_dict() for d in q.stream()]
+
+    def clear(self) -> None:
+        for d in self.db.collection(CALLS).stream():
+            d.reference.delete()
+
+
+_calls: _MemCalls | _FsCalls | None = None
+
+
+def calls() -> _MemCalls | _FsCalls:
+    global _calls
+    if _calls is None:
+        s = store()
+        _calls = _FsCalls(s.db) if isinstance(s, FirestoreStore) else _MemCalls()
+    return _calls

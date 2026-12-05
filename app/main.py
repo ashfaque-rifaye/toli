@@ -6,7 +6,7 @@ import asyncio
 import logging
 import os
 
-from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile, WebSocket
 from fastapi import Form
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -357,10 +357,129 @@ async def desk_proof(order_id: str = Form(...), photo: UploadFile = File(...), o
 
 @app.post("/api/desk/reset")
 def desk_reset() -> dict:
-    if os.environ.get("K_SERVICE"):
+    # The demo desk can be reset on Cloud Run only when TOLI_ALLOW_RESET=1 (fictional demo data, no real money).
+    if os.environ.get("K_SERVICE") and os.environ.get("TOLI_ALLOW_RESET") != "1":
         raise HTTPException(403, "Disabled in production")
     desk.reset()
     return {"ok": True}
+
+
+# ---- Phone line: Plivo / Exotel into Gemini Live (app/phone.py) --------------------------------------------
+
+
+def _base(request: Request) -> str:
+    """The public address the phone provider calls back on: the Cloud Run URL in production."""
+    if os.environ.get("TOLI_PUBLIC_URL"):
+        return os.environ["TOLI_PUBLIC_URL"].rstrip("/")
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    proto = "https" if os.environ.get("K_SERVICE") else request.headers.get("x-forwarded-proto", request.url.scheme)
+    return f"{proto}://{host}"
+
+
+@app.get("/api/phone/status")
+def phone_status() -> dict:
+    from . import phone
+
+    return phone.status()
+
+
+class PhoneCallBody(BaseModel):
+    pool_id: str
+    seller_id: str
+    phone: int = 0
+
+
+@app.post("/api/phone/call")
+def phone_call(body: PhoneCallBody, request: Request) -> dict:
+    from . import phone
+
+    try:
+        return phone.place_call(body.pool_id, body.seller_id, _base(request), body.phone)
+    except phone.PhoneError as e:
+        raise HTTPException(e.code, str(e)) from e
+    except desk.ToolError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@app.get("/api/phone/calls")
+def phone_calls(limit: int = 20) -> list[dict]:
+    from . import phone
+
+    return phone.recent_calls(min(limit, 50))
+
+
+@app.get("/api/phone/calls/{call_id}")
+def phone_call_get(call_id: str) -> dict:
+    from . import phone
+
+    c = phone.get_call(call_id)
+    if not c:
+        raise HTTPException(404, "No such call")
+    return c
+
+
+@app.get("/api/metrics")
+def metrics() -> dict:
+    """Measured numbers only: voice turn latency (p50/p95), tool latency, fallbacks used."""
+    from . import phone
+
+    return phone.metrics()
+
+
+@app.post("/api/phone/plivo/answer")
+async def plivo_answer(request: Request, key: str = "", call: str = "") -> Response:
+    from . import phone
+
+    if not phone.key_ok(key):
+        raise HTTPException(403)
+    phone.mark_ringing(call)
+    return Response(phone.plivo_answer_xml(_base(request), call), media_type="application/xml")
+
+
+@app.post("/api/phone/plivo/hangup")
+async def plivo_hangup(request: Request, key: str = "", call: str = "") -> dict:
+    from . import phone
+
+    if not phone.key_ok(key):
+        raise HTTPException(403)
+    form = await request.form()
+    status_text = str(form.get("CallStatus") or form.get("HangupCause") or "")
+    await asyncio.to_thread(phone.call_ended, call, status_text, _base(request))
+    return {"ok": True}
+
+
+@app.post("/api/phone/exotel/status")
+async def exotel_status(request: Request, key: str = "", call: str = "") -> dict:
+    from . import phone
+
+    if not phone.key_ok(key):
+        raise HTTPException(403)
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = dict(await request.form())
+    status_text = str(body.get("Status") or body.get("status") or "")
+    await asyncio.to_thread(phone.call_ended, call or str(body.get("CustomField") or ""), status_text, _base(request))
+    return {"ok": True}
+
+
+@app.websocket("/api/phone/plivo/stream")
+async def plivo_stream(ws: WebSocket) -> None:
+    from . import phone
+
+    if not phone.key_ok(ws.query_params.get("key")):
+        await ws.close(code=4403)
+        return
+    await phone.stream(ws, "plivo")
+
+
+@app.websocket("/api/phone/exotel/stream")
+async def exotel_stream(ws: WebSocket) -> None:
+    # Exotel's address is typed into its flow once, so it carries no key: a stream is admitted only for a
+    # call Toli placed in the last few minutes (see phone.stream).
+    from . import phone
+
+    await phone.stream(ws, "exotel")
 
 
 # ---- Web app (built PWA) -----------------------------------------------------------------------

@@ -349,6 +349,39 @@ def counter_offer(pool_id: str, seller_id: str) -> dict:
             "savingVsList": saving, "savingPct": round((g.list_price - price) / g.list_price * 100, 1)}
 
 
+def phone_plan(pool_id: str, seller_id: str) -> dict:
+    """What Toli may say on a real call, planned by code: the pool, the exact ask and the terms. Gemini only speaks it."""
+    p, x = _pool(pool_id), _seller(seller_id)
+    g = GOODS[p["good"]]
+    q = pool_qty(p)
+    return {"pool": p["id"], "seller": x.id, "sellerName": x.name, "person": x.person, "good": g.name, "goodTa": g.name_ta,
+            "unit": g.unit, "qty": q, "members": pool_members(p), "neededBy": p["neededBy"], "listPrice": g.list_price,
+            "ask": benchmark_price(g, q), "languages": list(x.languages)}
+
+
+def record_phone_quote(pool_id: str, seller_id: str, price: float, cash_advance: bool = False, agreed: bool = False,
+                       transcript: list | None = None, call_id: str = "") -> dict:
+    """A price the seller said on a real phone call. Code checks it (the rupee guard) before it counts as a quote."""
+    p, x = _pool(pool_id), _seller(seller_id)
+    g = GOODS[p["good"]]
+    q = pool_qty(p)
+    price = float(price)
+    if not (0.5 * g.list_price <= price <= 1.5 * g.list_price):
+        raise ToolError(f"{inr(price)} per {g.unit} is not a believable price for {g.name.lower()} (list {inr(g.list_price)}); ask again")
+    prev = p["quotes"].get(x.id)
+    ask = benchmark_price(g, q)
+    outcome = "accepted" if agreed and price <= ask + 1e-9 else ("countered" if prev else "opening")
+    lines = [l if isinstance(l, dict) else {"who": "?", "lang": "", "text": str(l), "en": str(l)} for l in (transcript or [])]
+    quote = {"seller": x.id, "sellerName": x.name, "person": x.person, "round": (prev["round"] + 1) if prev else 1, "price": round(price, 2),
+             "terms": "cash_advance_50" if cash_advance else "upi_reserve", "total": round(price * q, 2), "outcome": outcome,
+             "transcript": ((prev or {}).get("transcript", []) if prev and prev.get("callId") == call_id else []) + lines,
+             "at": _now(), "source": "phone", "callId": call_id}
+    p["quotes"][x.id] = quote
+    p["status"] = "negotiating"
+    return {"quote": {k: v for k, v in quote.items() if k != "transcript"}, "asked": ask,
+            "savingVsList": round((g.list_price - price) * q, 2)}
+
+
 def _policy_issues(p: dict, x: Seller, price: float) -> list[str]:
     g = GOODS[p["good"]]
     issues = []
@@ -563,6 +596,7 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "release_payment": release_payment,
     "credit_risk_check": credit_risk_check,
     "undo_last": undo_last,
+    "record_phone_quote": record_phone_quote,
 }
 
 
@@ -581,7 +615,7 @@ def _summary(tool: str, r: dict) -> str:
         return "; ".join(f"{i['name']}: {i['inStock']:g} {i['unit']} in stock, suggest {i['suggestedQty']:g}" for i in r["items"])
     if tool == "search_sellers":
         return f"{len(r['sellers'])} sellers, {r['phoneOnly']} reachable only by phone"
-    if tool in ("call_seller", "counter_offer"):
+    if tool in ("call_seller", "counter_offer", "record_phone_quote"):
         q = r["quote"]
         return f"{q['sellerName']}: {inr(q['price'])} ({q['outcome']})"
     if tool == "best_quote":
@@ -610,6 +644,6 @@ def run(tool: str, args: dict | None = None, actor: str = "agent") -> tuple[dict
         except TypeError as e:
             _state = snapshot_before
             result, ok, summary = {"error": f"Bad arguments for {tool}: {e}"}, False, f"bad arguments ({e})"
-        _log(tool, args, summary, (time.perf_counter() - t0) * 1000, ok, actor)
+        _log(tool, {k: v for k, v in args.items() if k != "transcript"}, summary, (time.perf_counter() - t0) * 1000, ok, actor)
         _save()
         return result, summary, ok
