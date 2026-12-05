@@ -1,11 +1,11 @@
 // The homepage (canvas M1): one scrolling page. Hero, live numbers, how it works, the call, the ADK agent team,
 // the three promises, sellers, pricing, what it runs on, questions. /how, /sellers and /pricing open the same page
 // at their section. Numbers come from the live desk; people, sellers and prices are fictional or indicative.
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { IconName } from "../icons";
 import { useFg } from "../store";
-import { Avs, Bubble, Field, Ic, Logo, Page, ph, Wave } from "../ui";
+import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, Wave, type NavItem } from "../ui";
 
 const SECTIONS: [string, string][] = [["how", "How it works"], ["agents", "AI agents"], ["sellers", "For sellers"], ["pricing", "Pricing"], ["faq", "Questions"]];
 const go = (id: string, behavior: ScrollBehavior = "smooth") => {
@@ -23,56 +23,121 @@ function Head({ eyebrow, title, sub, center = false }: { eyebrow: string; title:
   );
 }
 
-function TopBar() {
-  const { theme, setTheme } = useFg();
+// Same frame as every app screen (Screen in ui.tsx): corner pills, notch tab, icon nav, profile and theme rail,
+// ghost title. Laid out like the Frame Glass reference: copy top left, "Find your pool" card cut into the bottom-left
+// corner, a glass deal card bottom right, and the mark between them.
+const SITE_NAV: NavItem[] = [["home", "Home", "/"], ["route", "How it works", "/how"], ["spark", "AI agents", "/agents"], ["store", "For sellers", "/sellers"], ["rupee", "Pricing", "/pricing"]];
+
+
+/** The photo window of the hero as one SVG path: a rounded window with the tab notch cut into the top edge and the
+ * rail + "Find your pool" steps cut into the bottom-left, every corner a true arc (convex where the photo rounds,
+ * concave where a cut-out rounds). Rebuilt from the live element sizes whenever the frame resizes. */
+function windowPath(W: number, H: number, tab: { w: number; h: number }, rail: { w: number; top: number }, card: { w: number; top: number }) {
+  const R = 42, f = 30, tr = 34, rr = 40, cr = 44;
+  const x1 = (W - tab.w) / 2, x2 = (W + tab.w) / 2, D = tab.h;
+  return [
+    `M ${R} 0`, `L ${x1 - f} 0`, `A ${f} ${f} 0 0 1 ${x1} ${f}`, `L ${x1} ${D - tr}`, `A ${tr} ${tr} 0 0 0 ${x1 + tr} ${D}`,
+    `L ${x2 - tr} ${D}`, `A ${tr} ${tr} 0 0 0 ${x2} ${D - tr}`, `L ${x2} ${f}`, `A ${f} ${f} 0 0 1 ${x2 + f} 0`,
+    `L ${W - R} 0`, `A ${R} ${R} 0 0 1 ${W} ${R}`, `L ${W} ${H - R}`, `A ${R} ${R} 0 0 1 ${W - R} ${H}`,
+    `L ${card.w + f} ${H}`, `A ${f} ${f} 0 0 1 ${card.w} ${H - f}`, `L ${card.w} ${card.top + cr}`, `A ${cr} ${cr} 0 0 0 ${card.w - cr} ${card.top}`,
+    `L ${rail.w + f} ${card.top}`, `A ${f} ${f} 0 0 1 ${rail.w} ${card.top - f}`, `L ${rail.w} ${rail.top + rr}`, `A ${rr} ${rr} 0 0 0 ${rail.w - rr} ${rail.top}`,
+    `L ${f} ${rail.top}`, `A ${f} ${f} 0 0 1 0 ${rail.top - f}`, `L 0 ${R}`, `A ${R} ${R} 0 0 1 ${R} 0`, "Z"].join(" ");
+}
+
+function useWindowClip(frame: React.RefObject<HTMLElement | null>, win: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const m = frame.current, w = win.current;
+    if (!m || !w) return;
+    const fit = () => {
+      const tab = m.querySelector<HTMLElement>(".tab"), rail = m.querySelector<HTMLElement>(".fgRail"), card = m.querySelector<HTMLElement>(".fgPoolCard");
+      if (!tab || !rail || !card || getComputedStyle(tab).display === "none") { w.style.clipPath = ""; return; }
+      const W = m.clientWidth, H = m.clientHeight;
+      w.style.clipPath = `path("${windowPath(W, H, { w: tab.offsetWidth, h: tab.offsetHeight }, { w: rail.offsetWidth, top: rail.offsetTop }, { w: card.offsetWidth, top: card.offsetTop })}")`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(m);
+    m.querySelectorAll(".tab, .fgRail, .fgPoolCard").forEach((e) => ro.observe(e));
+    return () => ro.disconnect();
+  }, [frame, win]);
+}
+
+function Hero({ active }: { active: string }) {
+  const { state } = useFg();
+  const biggest = (state?.pools ?? []).reduce((m, p) => Math.max(m, p.members), 0); // the largest open pool right now
+  const frame = useRef<HTMLElement>(null), win = useRef<HTMLDivElement>(null);
+  useWindowClip(frame, win);
   return (
-    <header className="fgTop gl">
-      <Link to="/" aria-label="Toli home" className="row" style={{ gap: 0 }}><Logo size={34} fs={20} /></Link>
-      <nav aria-label="Sections" className="row fgHide" style={{ gap: 4 }}>
-        {SECTIONS.map(([id, t]) => <button key={id} className="fgTopLink" onClick={() => go(id)}>{t}</button>)}
-      </nav>
-      <span className="row" style={{ gap: 8 }}>
-        <button className="rb" aria-label={theme === "dark" ? "Light mode" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} style={{ width: 40, height: 40, background: "var(--card)" }}><Ic n={theme === "dark" ? "sun" : "moon"} s={17} /></button>
-        <Link className="fgTopLink fgHide" to="/signin">Sign in</Link>
-        <Link className="btn" to="/signin" style={{ minHeight: 44, padding: "0 20px" }}>Start buying</Link>
-      </span>
-    </header>
+    <main ref={frame} className="frame fgFrame fgHomeHero" style={{ ["--gs" as any]: "104px" }}>
+      <div ref={win} className="fgWin" aria-hidden="true">
+      <img className="ph drift" src={ph("vegshop")} alt="" style={{ objectPosition: "center 45%" }} />
+      {/* colour grade: the reference's dusk sky (ice blue → periwinkle → mauve) laid over the market photo */}
+      <div className="fgGrade" aria-hidden="true" />
+      <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 45%)" }} />
+      </div>
+      <div className="fgPills">
+        <Link className="pill fgSidePill" to="/signin" style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
+        <Link className="pill fgSidePill" to="/seller" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
+      </div>
+      <div className="tab"><Field icon="pin" label="Area" value="Anna Nagar" /><Field icon="basket" label="Goods" value="Red onion" /><Field icon="rupee" label="Max price" value="₹31 / kg" /></div>
+      <Nav items={SITE_NAV} active={active} />
+      <Rail who="kitchen" />
+      <h1 className="ghost fgHeroGhost">Buy Together,<br />Pay On Proof</h1>
+      <p className="fgHeroPara" style={{ top: 358 }}>Kitchens, kiranas and housing societies pool what they buy. Toli phones the mandi, bargains in Tanglish, and pays only when the photo proves the goods.</p>
+      <div className="fgHeroCards fgPoolCard">
+        <h2 className="h" style={{ fontSize: 23, marginBottom: 10 }}>Find Your Pool</h2>
+        <p className="mt" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>Say what you need. Toli matches you with kitchens near you buying the same thing this week.</p>
+        <div className="row sb" style={{ marginTop: 24 }}>
+          <span><b style={{ fontSize: 56, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1 }}>{biggest || 38}+</b><br /><span style={{ fontSize: 12, fontWeight: 700 }}>Kitchens this week</span></span>
+          <span className="row" style={{ gap: 0 }}><Avs keys={["kitchen", "selvi", "royal"]} size={42} /><Link className="cb" to="/signin" aria-label="Join a pool" style={{ marginLeft: -6 }}><Ic n="ur" s={18} /></Link></span>
+        </div>
+      </div>
+      <div className="gl glx fgHeroCards fgDealCard">
+        <div className="row sb" style={{ alignItems: "flex-start" }}>
+          <span><b style={{ fontSize: 22, fontWeight: 700 }}>Murugan Onion Traders</b><br /><span className="mt row" style={{ fontSize: 13, gap: 6, marginTop: 8 }}><Ic n="pin" s={14} />Koyambedu Market, Chennai</span></span>
+          <Link className="cb" to="/app/calls" aria-label="Open the call"><Ic n="ur" s={18} /></Link>
+        </div>
+        <p className="mt" style={{ fontSize: 13, lineHeight: 1.5, margin: "14px 0" }}>Phone-only wholesaler. Toli called, bargained ₹32.60 down to ₹29.35 a kilo, and he said “Deal”.</p>
+        <div className="fgDealFacts" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "9px 14px", fontSize: 13, fontWeight: 600 }}>
+          {([["basket", "5,507 kg"], ["rupee", "₹29.35 / kg"], ["camera", "Grade A"], ["phone", "Phone only"]] as [IconName, string][]).map(([n, x]) => <span key={x} className="row" style={{ gap: 7 }}><Ic n={n} s={15} />{x}</span>)}
+        </div>
+        <div className="row" style={{ justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
+          {([["phone", "Hear it", "call"], ["users", "Pool", "/signin"], ["spark", "Agents", "/ai/team"]] as [IconName, string, string][]).map(([n, l, to]) => (
+            <span key={l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, fontSize: 11 }}>
+              {to === "call" ? <button className="cb" aria-label={l} onClick={() => go("call")} style={{ width: 42, height: 42 }}><Ic n={n} s={16} /></button>
+                : <Link className="cb" to={to} aria-label={l} style={{ width: 42, height: 42 }}><Ic n={n} s={16} /></Link>}{l}
+            </span>))}
+        </div>
+      </div>
+      <Link to="/ai/team" className="fgHide fgHeroMark" aria-label="Meet the agent team"><img className="logo3d" src="/art/fg/brand/toli-mark-dark.png" alt="" /></Link>
+    </main>
   );
 }
 
-function Hero() {
-  const { state } = useFg();
-  const onion = state?.pools.find((p) => p.good === "onion");
+
+// The people Toli works for: a fan of portrait cards on a dark stage (canvas S7 web landing).
+const PEOPLE: [string, string, string, string][] = [
+  ["selvi", "Selvi", "Kirana owner, Anna Nagar", "#3fd0c9"], ["kitchen", "Senthil", "Kitchen, 120 meals a day", "#ff9a4d"],
+  ["murugan", "Murugan", "Phone only · “Deal”", "#ffffff"], ["royal", "Royal Agro", "Koyambedu wholesaler", "#a98bff"], ["dealer", "Arjun", "Housing society, 400 flats", "#ff7ab8"]];
+
+function People() {
   return (
-    <section className="frame fgFrame fgHomeHero" aria-label="Toli">
-      <img className="ph drift" src={ph("vegshop")} alt="" style={{ objectPosition: "center 45%", maxHeight: "none" }} />
-      <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,var(--m0),rgba(0,0,0,0) 45%),linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 55%)" }} />
-      <div className="tab fgHide"><Field icon="pin" label="Area" value="Anna Nagar" caret={false} /><Field icon="basket" label="Goods" value="Red onion" caret={false} /><Field icon="rupee" label="Max price" value="₹31 / kg" caret={false} /></div>
-      <div className="fgHeroCopy">
-        <p className="chip" style={{ background: "rgba(255,255,255,.16)", color: "#fff", backdropFilter: "blur(10px)" }}><Ic n="spark" s={13} />Gemini · Google ADK · Chennai pilot</p>
-        <h1 className="ghost fgHomeTitle">Buy Together,<br />Pay On Proof</h1>
-        <p className="fgHomePara">Kitchens, kiranas and housing societies pool what they buy. Toli phones the mandi, bargains in Tanglish, and pays only when the photo proves the goods.</p>
-        <div className="row" style={{ gap: 12, flexWrap: "wrap", marginTop: 26 }}>
-          <Link className="btn" to="/signin" style={{ minHeight: 56, padding: "0 28px", fontSize: 16 }}>Start buying <Ic n="arrow" s={17} /></Link>
-          <button className="btn2 fgOnPhoto" onClick={() => go("call")}><Ic n="play" s={16} />Hear Toli bargain</button>
-        </div>
+    <section className="fgStage" aria-label="The people Toli works for">
+      <div className="fgStageHead">
+        <p className="lbl" style={{ margin: 0, letterSpacing: ".14em", color: "rgba(214,206,255,.7)" }}>ONE VOICE FOR THE WHOLE MARKET</p>
+        <h2 className="fgStageTitle">Real kitchens, real sellers, one voice.</h2>
+        <p style={{ margin: "12px auto 0", maxWidth: 560, color: "rgba(226,222,248,.72)", fontSize: 16, lineHeight: 1.55 }}>Speak once and Toli pools the order, rings the traders who have no app, and pays only on proof.</p>
+        <button className="btn fgStageBtn" onClick={() => go("call")}><Ic n="play" s={15} />Hear a live call</button>
       </div>
-      <div className="fgHomePool" style={{ background: "var(--s)", borderRadius: "0 44px 0 0", padding: "28px 32px 26px", zIndex: 3 }}>
-        <h2 className="h" style={{ fontSize: 22, marginBottom: 8 }}>Find your pool</h2>
-        <p className="mt" style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>Say what you need. Toli matches you with kitchens nearby buying the same thing this week.</p>
-        <div className="row sb" style={{ marginTop: 18 }}>
-          <span><b style={{ fontSize: 50, fontWeight: 700, letterSpacing: "-.03em", lineHeight: 1 }}>{onion ? onion.members : 38}+</b><br /><span style={{ fontSize: 12, fontWeight: 700 }}>Kitchens in the onion pool</span></span>
-          <span className="row" style={{ gap: 0 }}><Avs keys={["kitchen", "selvi", "royal"]} size={40} /><Link className="cb" to="/signin" aria-label="Join a pool" style={{ marginLeft: -6 }}><Ic n="ur" s={18} /></Link></span>
-        </div>
+      <div className="fgFan">
+        {PEOPLE.map(([k, name, role, glow], i) => (
+          <figure key={k} className={`fgFanCard fgFan${i}`} style={{ ["--glow" as any]: glow }}>
+            <img src={ph(k)} alt="" loading="lazy" />
+            <figcaption><b>{name}</b><span>{role}</span></figcaption>
+          </figure>
+        ))}
       </div>
-      <div className="gl fgHomeDeal" style={{ borderRadius: 34, padding: 24, zIndex: 3 }}>
-        <b style={{ fontSize: 19 }}>Murugan Onion Traders</b>
-        <p className="mt row" style={{ fontSize: 13, gap: 6, margin: "6px 0 0" }}><Ic n="pin" s={14} />Koyambedu Market, Chennai</p>
-        <p className="mt" style={{ fontSize: 13, lineHeight: 1.5, margin: "12px 0" }}>Phone-only wholesaler. Toli called, bargained ₹32.60 down to ₹29.35 a kilo, and he said “Deal”.</p>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 14px", fontSize: 13, fontWeight: 600 }}>
-          {([["basket", "5,507 kg pooled"], ["rupee", "₹29.35 / kg"], ["camera", "Grade A on photo"], ["phone", "Phone only"]] as [IconName, string][]).map(([n, x]) => <span key={x} className="row" style={{ gap: 7 }}><Ic n={n} s={15} />{x}</span>)}
-        </div>
-      </div>
+      <p className="fgNote" style={{ textAlign: "center", color: "rgba(226,222,248,.5)", margin: "22px 0 0", fontSize: 12 }}>People and businesses are fictional, shown for the pilot.</p>
     </section>
   );
 }
@@ -293,6 +358,8 @@ function Footer() {
   );
 }
 
+const ACTIVE: Record<string, string> = { how: "route", agents: "spark", sellers: "store", pricing: "rupee" };
+
 export function Home({ section }: { section?: string }) {
   // after the app's own scroll-to-top on a route change, jump to the section the URL names (/how, /sellers, /pricing)
   useEffect(() => {
@@ -302,8 +369,8 @@ export function Home({ section }: { section?: string }) {
   }, [section]);
   return (
     <Page photo="vegshop" className="fgHome">
-      <TopBar />
-      <Hero />
+      <Hero active={ACTIVE[section ?? ""] ?? "home"} />
+      <People />
       <Numbers />
       <How />
       <Call />
@@ -314,6 +381,7 @@ export function Home({ section }: { section?: string }) {
       <BuiltOn />
       <Faq />
       <Footer />
+      <BottomNav />
     </Page>
   );
 }

@@ -115,19 +115,17 @@ html { scroll-behavior: smooth; }
 /* inside a card the step tracker wraps instead of clipping */
 .fg .card .fgSteps { flex-wrap: wrap; row-gap: 10px; }
 
-/* ---- homepage (Home.tsx): one scrolling page ------------------------------------------------ */
-.fg.fgHome { padding-top: 18px; }
-.fg .fgTop, .fg .gl.fgTop { position: sticky; top: 12px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 10px 8px 16px; border-radius: 999px; margin: 0 0 18px; }
+/* ---- homepage (Home.tsx): the hero is the same frame as every app screen, laid out like the Frame Glass reference */
 .fg.fgPage.fgHome { overflow: clip; }
-.fg .fgTopLink { background: none; border: 0; padding: 10px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--ink); }
-.fg .fgTopLink:hover { background: var(--acs); }
-.fg .fgHomeHero { min-height: 800px; height: calc(100vh - 100px); max-height: 940px; }
-.fg .fgHeroCopy { position: absolute; left: 64px; bottom: 250px; max-width: 640px; z-index: 3; }
-.fg .fgHomeTitle { font-size: clamp(52px, 6.2vw, 92px); line-height: .92; margin: 18px 0 0; color: #fff; }
-.fg .fgHomePara { color: rgba(255, 255, 255, .92); font-size: 18px; line-height: 1.55; margin: 22px 0 0; max-width: 520px; }
+.fg .fgHomeHero { min-height: 820px; height: calc(100vh - 68px); max-height: 980px; }
+.fg .fgSidePill { position: absolute; top: 18px; width: 176px; z-index: 4; gap: 22px; }
+.fg .fgPoolCard { position: absolute; left: 0; bottom: 0; width: 480px; height: 290px; background: var(--s); border-radius: 0 44px 0 0; padding: 30px 34px 0 124px; z-index: 3; }
+.fg .gl.fgDealCard { position: absolute; right: 26px; bottom: 26px; width: 400px; border-radius: 38px; padding: 28px; z-index: 3; }
+.fg .fgHomeHero .fgRail { top: auto; padding-bottom: 22px; box-shadow: none; }
+.fg .fgHeroMark { position: absolute; right: 450px; bottom: 44px; width: 124px; height: 124px; border-radius: 50%; z-index: 4; display: grid; place-items: center;
+  background: radial-gradient(circle at 32% 28%, #5a49d6, #2a1f73 62%, #1a1350); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .28), inset 0 -10px 24px rgba(0, 0, 0, .35), 0 22px 40px -12px rgba(26, 19, 80, .7); }
+.fg .fgHeroMark img { width: 78px; height: 78px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .35)); }
 .fg .fgOnPhoto { color: #fff; border-color: rgba(255, 255, 255, .8); background: rgba(255, 255, 255, .08); backdrop-filter: blur(8px); }
-.fg .fgHomePool { position: absolute; left: 0; bottom: 0; width: 440px; }
-.fg .gl.fgHomeDeal { position: absolute; right: 26px; bottom: 26px; width: 380px; }
 .fg .fgNumbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
 .fg .fgSec { margin-top: 96px; scroll-margin-top: 90px; }
 .fg .fgSecHead { max-width: 640px; margin-bottom: 34px; }
@@ -146,18 +144,111 @@ html { scroll-behavior: smooth; }
 @media (max-width: 1200px) {
   .fg .fgTeamGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fg .fgGrid4, .fg .fgNumbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fg .fgHomeDeal { display: none; }
+  .fg .fgHeroMark { display: none; }
 }
 @media (max-width: 900px) {
-  .fg.fgHome { padding: 10px 10px 30px; }
-  .fg .fgTop { top: 6px; padding: 6px 6px 6px 12px; }
   .fg .fgHomeHero { height: auto; min-height: 0; max-height: none; }
-  .fg .fgHeroCopy { position: relative; left: auto; top: auto; bottom: auto; padding: 110px 22px 26px; }
-  .fg .fgHomeTitle { font-size: 50px; }
-  .fg .fgHomePara { font-size: 16px; }
-  .fg .fgHomePool { position: relative; width: auto; border-radius: 30px !important; margin: 0 10px 10px; }
+  .fg .fgSidePill { top: 12px; width: auto; gap: 10px; padding: 0 18px !important; }
+  .fg .fgSidePill[style*="left"] { left: 12px !important; }
+  .fg .fgSidePill[style*="right"] { right: 12px !important; }
+  .fg .fgPoolCard { height: auto; padding-bottom: 22px !important; }
+  .fg .fgHeroCards.fgDealCard { margin-top: 12px !important; }
   .fg .fgSec { margin-top: 64px; }
   .fg .fgGrid4, .fg .fgGrid3, .fg .fgGrid2, .fg .fgNumbers, .fg .fgSplit, .fg .fgAgents, .fg .fgTeamGrid { grid-template-columns: minmax(0, 1fr); }
   .fg .fgSplit { gap: 28px; }
   .fg .fgPhotoCard { min-height: 380px; }
 }
+
+/* ===================================================================== Rich glass (6 Dec): rim light, specular glow, grain
+   Layers: a fine grain (SVG noise), a specular highlight from the top-left, a cool glow from the bottom-right, then the
+   frosted tint. A 1.2px gradient rim (masked ::before) catches light on the top-left edge like a real glass sheet. */
+.fg { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --rim: linear-gradient(140deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .2) 32%, rgba(255, 255, 255, 0) 58%, rgba(255, 255, 255, .45)); }
+.fg[data-theme="dark"] { --rim: linear-gradient(140deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .08) 32%, rgba(255, 255, 255, 0) 58%, rgba(170, 150, 255, .3)); }
+.fg .card, .fg .gl:not(.nav) {
+  background-image: var(--grain), radial-gradient(120% 70% at 0% 0%, rgba(255, 255, 255, .3), transparent 55%),
+    radial-gradient(90% 70% at 100% 100%, rgba(150, 130, 255, .16), transparent 62%), linear-gradient(155deg, var(--g1), var(--g2));
+  backdrop-filter: blur(30px) saturate(1.8) brightness(1.04); -webkit-backdrop-filter: blur(30px) saturate(1.8) brightness(1.04);
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 var(--gh), inset 0 0 34px rgba(255, 255, 255, .07), var(--gsh);
+}
+.fg .nav.gl { background-image: var(--grain), linear-gradient(155deg, var(--g1), var(--g2)); backdrop-filter: blur(24px) saturate(1.8); border-color: transparent; }
+.fg .card::before, .fg .gl::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none; z-index: 1;
+  background: var(--rim); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+/* coloured light behind the homepage, so the glass below the hero has something to bend */
+.fg.fgHome::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(38% 30% at 12% 62%, rgba(124, 92, 255, .2), transparent 70%), radial-gradient(34% 28% at 88% 28%, rgba(255, 138, 76, .14), transparent 70%),
+    radial-gradient(30% 26% at 70% 92%, rgba(80, 180, 255, .12), transparent 70%); }
+.fg.fgHome .fgWrap { z-index: 1; }
+
+/* ===================================================================== Reference palette (6 Dec): lavender-white surfaces, deep indigo,
+   and a dusk-sky grade on the hero photo (ice #EFF6FF → periwinkle #A0BBDA/#799AC4 → mauve #7D7084), peach accents kept */
+.fg[data-theme="light"] { --s: #F7F5FC; --ac: #231A53; --acs: rgba(35, 26, 83, .08); --ghost: rgba(232, 241, 252, .86); --m0: rgba(121, 154, 196, .42); }
+.fg[data-theme="dark"] { --ghost: rgba(214, 228, 248, .74); }
+.fg .fgGrade { position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(239, 246, 255, .62) 0%, rgba(160, 187, 218, .5) 26%, rgba(143, 167, 205, .3) 48%, rgba(125, 112, 132, .22) 72%, rgba(35, 26, 83, .32) 100%);
+  mix-blend-mode: soft-light; }
+.fg .fgGrade::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(70% 55% at 50% 0%, rgba(214, 230, 248, .5), transparent 70%), linear-gradient(180deg, rgba(121, 154, 196, .3), rgba(125, 112, 132, .12) 60%, transparent);
+  mix-blend-mode: screen; }
+.fg[data-theme="dark"] .fgGrade { opacity: .7; }
+.fg .fgHomeHero .fgHeroGhost { text-shadow: 0 2px 40px rgba(40, 60, 120, .35); }
+
+/* the people stage */
+.fg .fgStage { position: relative; margin-top: 18px; border-radius: 44px; padding: 64px 24px 40px; overflow: hidden; color: #fff;
+  background: radial-gradient(60% 70% at 50% 100%, rgba(120, 90, 255, .28), transparent 70%), radial-gradient(40% 50% at 10% 20%, rgba(63, 208, 201, .12), transparent 70%),
+    radial-gradient(40% 50% at 90% 30%, rgba(255, 122, 184, .12), transparent 70%), linear-gradient(180deg, #0E0A26, #120C33 55%, #0B0820);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 40px 90px -40px rgba(14, 7, 48, .8); }
+.fg .fgStage::before { content: ""; position: absolute; inset: 0; background: var(--grain); opacity: .6; pointer-events: none; }
+.fg .fgStageHead { position: relative; text-align: center; }
+.fg .fgStageTitle { margin: 12px 0 0; font-size: clamp(30px, 3.4vw, 46px); font-weight: 600; letter-spacing: -.03em; line-height: 1.05;
+  background: linear-gradient(90deg, #d8ccff, #ffffff 45%, #ffd6b8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.fg .fgStageBtn { margin-top: 22px; min-height: 46px; background: rgba(255, 255, 255, .1); color: #fff; border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(12px); }
+.fg .fgFan { position: relative; height: 430px; margin-top: 36px; display: flex; justify-content: center; align-items: center; perspective: 1400px; }
+.fg .fgFanCard { position: absolute; margin: 0; width: 230px; height: 330px; border-radius: 30px; overflow: hidden; background: #1a1440;
+  border: 1.5px solid color-mix(in srgb, var(--glow) 70%, transparent);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 0 38px -4px color-mix(in srgb, var(--glow) 55%, transparent), 0 30px 60px -20px rgba(0, 0, 0, .8);
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1), box-shadow .5s ease; }
+.fg .fgFanCard img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fg .fgFanCard::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 50%, rgba(10, 6, 30, .78)), linear-gradient(140deg, color-mix(in srgb, var(--glow) 30%, transparent), transparent 40%); mix-blend-mode: normal; }
+.fg .fgFanCard figcaption { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 1; padding: 10px 14px; border-radius: 18px; display: flex; flex-direction: column; gap: 2px;
+  background: rgba(255, 255, 255, .1); backdrop-filter: blur(14px) saturate(1.6); border: 1px solid rgba(255, 255, 255, .18); font-size: 12px; color: rgba(255, 255, 255, .8); }
+.fg .fgFanCard figcaption b { font-size: 15px; color: #fff; }
+.fg .fgFan0 { transform: translateX(-520px) translateY(34px) rotateY(18deg) scale(.78); z-index: 1; }
+.fg .fgFan1 { transform: translateX(-280px) translateY(14px) rotateY(10deg) scale(.9); z-index: 2; }
+.fg .fgFan2 { transform: scale(1.12); z-index: 3; }
+.fg .fgFan3 { transform: translateX(280px) translateY(14px) rotateY(-10deg) scale(.9); z-index: 2; }
+.fg .fgFan4 { transform: translateX(520px) translateY(34px) rotateY(-18deg) scale(.78); z-index: 1; }
+.fg .fgFanCard:hover { z-index: 5; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 60px 0 color-mix(in srgb, var(--glow) 70%, transparent), 0 40px 70px -20px rgba(0, 0, 0, .85); }
+.fg .fgFan2:hover { transform: scale(1.16) translateY(-6px); }
+@media (max-width: 900px) {
+  .fg .fgStage { border-radius: 32px; padding: 40px 0 28px; }
+  .fg .fgStageHead { padding: 0 20px; }
+  .fg .fgFan { height: auto; display: flex; justify-content: flex-start; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 24px 20px; perspective: none; }
+  .fg .fgFanCard { position: relative; flex: none; width: 210px; height: 290px; transform: none !important; scroll-snap-align: center; }
+}
+
+/* ===================================================================== Hero curvature (6 Dec): one clipped photo window
+   The photo sits in .fgWin, clipped by a computed SVG path (Home.tsx windowPath), on the solid surface of the frame. The
+   tab, rail and pool card are simply laid on that surface, so their gradient-corner patches are switched off here. */
+.fg .fgHomeHero { background: var(--s); }
+.fg .fgWin { position: absolute; inset: 0; overflow: hidden; border-radius: 42px; }
+.fg .fgWin > .ph { height: 100%; max-height: none; }
+.fg .fgHomeHero .tab, .fg .fgHomeHero .rail, .fg .fgHomeHero .fgPoolCard { box-shadow: none; background: transparent; }
+.fg .fgHomeHero .tab::before, .fg .fgHomeHero .tab::after, .fg .fgHomeHero .rail::before { display: none; }
+/* the glass card takes a round bite where the badge sits (reference: badge tucked into the card's bottom-left) */
+.fg .gl.fgDealCard { -webkit-mask: radial-gradient(circle 72px at 6px calc(100% - 58px), transparent 71px, #000 72.5px); mask: radial-gradient(circle 72px at 6px calc(100% - 58px), transparent 71px, #000 72.5px); padding-left: 34px; }
+.fg .fgHeroMark { right: calc(26px + 400px - 6px - 60px); bottom: calc(26px + 58px - 60px); width: 120px; height: 120px; }
+/* stronger dusk grade */
+.fg .fgGrade { background: linear-gradient(180deg, rgba(239, 246, 255, .85) 0%, rgba(160, 187, 218, .7) 28%, rgba(143, 167, 205, .45) 52%, rgba(125, 112, 132, .3) 74%, rgba(35, 26, 83, .4) 100%); }
+.fg .fgGrade::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(121, 154, 196, .55), rgba(143, 167, 205, .35) 55%, rgba(125, 112, 132, .3)); mix-blend-mode: color; }
+@media (max-width: 900px) {
+  .fg .fgWin { border-radius: 26px; }
+  .fg .fgHomeHero .fgPoolCard { background: var(--s); }
+  .fg .gl.fgDealCard { -webkit-mask: none; mask: none; padding-left: 22px; }
+}
+.fg .fgDealFacts { margin-left: 92px; }
+.fg .fgWin > .ph { filter: brightness(1.22) saturate(.78) contrast(.94); }
+.fg[data-theme="dark"] .fgWin > .ph { filter: brightness(1.05) saturate(.8); }
+@media (max-width: 900px) { .fg .fgDealFacts { margin-left: 0; } }

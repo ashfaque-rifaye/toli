@@ -16,7 +16,10 @@ type Ctx = {
 const C = createContext<Ctx | null>(null);
 
 export function FgProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeS] = useState<Theme>(() => (localStorage.getItem("toli-theme") as Theme) || "light");
+  const [theme, setThemeS] = useState<Theme>(() => {
+    const q = new URLSearchParams(location.search).get("theme"); // ?theme=dark opens a shared link in that theme
+    return (q === "dark" || q === "light" ? q : (localStorage.getItem("toli-theme") as Theme)) || "light";
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [state, setState] = useState<DeskState | null>(null);
   const [error, setError] = useState<string | null>(null);

@@ -13,6 +13,7 @@ export const Landing = () => <Home />;
 export const How = () => <Home section="how" />;
 export const Sellers = () => <Home section="sellers" />;
 export const Pricing = () => <Home section="pricing" />;
+export const Agents = () => <Home section="agents" />;
 
 // ================================================================ sign-in and onboarding (fg_auth)
 const ONB = ["Phone", "Code", "Role", "Business", "Voice", "Rules"];

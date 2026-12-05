@@ -143,7 +143,7 @@ export const AI_NAV: NavItem[] = [["route", "Agent team", "/ai/team"], ["spark",
 export const SELL_NAV: NavItem[] = [["home", "Home", "/seller"], ["basket", "Requests", "/seller/request"], ["truck", "Dispatch", "/seller/dispatch"], ["wallet", "Payouts", "/seller/payouts"], ["chat", "Buyer app", "/app"]];
 const PHONE_NAV: NavItem[] = [["home", "Home", "/app"], ["grid", "Pools", "/app/pools"], ["mic", "Talk", "/app/need"], ["camera", "Proof", "/app/proof"], ["users", "Me", "/app/insights"]];
 
-function Nav({ items, active }: { items: NavItem[]; active: string }) {
+export function Nav({ items, active }: { items: NavItem[]; active: string }) {
   return (
     <nav aria-label="Main" className="nav gl" style={{ top: 110 }}>
       {items.map(([n, lab, to]) => (
@@ -153,7 +153,7 @@ function Nav({ items, active }: { items: NavItem[]; active: string }) {
   );
 }
 
-function Rail({ who }: { who: string }) {
+export function Rail({ who }: { who: string }) {
   const { theme, setTheme, say } = useFg();
   const dark = theme === "dark";
   return (
@@ -182,7 +182,7 @@ function SidePills({ home = "/app" }: { home?: string }) {
   );
 }
 
-function BottomNav() {
+export function BottomNav() {
   const loc = useLocation();
   return (
     <nav aria-label="Main" className="fgBottomNav">

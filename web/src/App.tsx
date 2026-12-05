@@ -4,7 +4,7 @@ import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { installFlow } from "./fg/flow";
 import { installTracking, trackView } from "./fg/track";
 import { FgProvider } from "./fg/store";
-import { Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from "./fg/pages/Site";
+import { Agents, Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from "./fg/pages/Site";
 import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pay, PoolDetail, Problem, Proof, Track } from "./fg/pages/Buyer";
 import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
 import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
@@ -36,6 +36,7 @@ export default function App() {
         <Route path="/how" element={<How />} />
         <Route path="/sellers" element={<Sellers />} />
         <Route path="/pricing" element={<Pricing />} />
+        <Route path="/agents" element={<Agents />} />
         <Route path="/signin" element={<SignIn />} />
         <Route path="/start/code" element={<Code />} />
         <Route path="/start/:step" element={<Onboard />} />
