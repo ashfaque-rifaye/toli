@@ -1,0 +1,81 @@
+// Toli Desk API client: collective buying of any goods.
+
+export type Line = { who: string; lang: string; text: string; en: string };
+export type Quote = { seller: string; sellerName: string; person: string; round: number; price: number; terms: string; total: number; outcome: "opening" | "accepted" | "countered"; transcript: Line[]; at: string };
+export type Pool = {
+  id: string; good: string; goodName: string; unit: string; area: string; neededBy: string; status: string;
+  members: number; qty: number; buyers: Record<string, number>; listPrice: number; benchmarkPrice: number; tierDiscount: number;
+  quotes: Quote[]; award: string | null; approval: string | null; orderId: string | null;
+};
+export type Approval = { id: string; pool: string; seller: string; sellerName: string; price: number; total: number; terms: string; issues: string[]; reason: string; status: "pending" | "approved" | "rejected"; approver: string; at: string };
+export type Check = { check: string; ok: boolean; seen: unknown };
+export type Order = {
+  id: string; pool: string; good: string; goodName: string; unit: string; seller: string; sellerName: string; price: number; qty: number; total: number; members: number;
+  buyers: Record<string, number>; listTotal: number; saving: number; status: string;
+  payment: null | { rail: string; status: string; shares: { buyer: string; amount: number; mandate: string }[]; othersBlocked: number; at: string };
+  proof: null | { ok: boolean; checks: Check[]; notes: string; at: string };
+};
+export type LogEntry = { id: string; at: string; tool: string; args: Record<string, unknown>; summary: string; ms: number; ok: boolean; actor: string };
+export type Buyer = { id: string; name: string; person: string; kind: string; area: string; language: string; art: string };
+export type Seller = { id: string; name: string; person: string; area: string; goods: string[]; languages: string[]; rating: number; phoneOnly: boolean; km: number; terms: string; art: string };
+export type Good = { key: string; name: string; nameTa: string; unit: string; listPrice: number; art: string; tiers?: [number, number][] };
+export type DeskState = {
+  pools: Pool[]; orders: Order[]; approvals: Approval[]; stock: Record<string, Record<string, number>>; ledger: any[]; log: LogEntry[];
+  canUndo: boolean; storage?: string; buyers: Buyer[]; sellers: Seller[]; goods: Good[]; indicative: boolean;
+};
+export type ToolResult = { ok: boolean; summary: string; result: any };
+export type DeskReply = { text: string; steps: { tool: string; args: any; summary: string; ok: boolean }[]; cards: any[]; proposal: any; source: string };
+export type ProofResult = { ok: boolean; summary: string; source: string; reading: { what: string; grade: string; defects: string[]; vin?: string | null; odometer_km?: number | null; matches_order: boolean }; result: any };
+
+async function req<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail ?? `Request failed (${res.status})`);
+  return body as T;
+}
+const post = (body: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+export const desk = {
+  state: () => req<DeskState>("/api/desk"),
+  tool: (name: string, args: Record<string, unknown> = {}) => req<ToolResult>(`/api/desk/tools/${name}`, post({ args })),
+  decide: (id: string, approve: boolean, by: string) => req<Approval>(`/api/desk/approvals/${encodeURIComponent(id)}`, post({ approve, by })),
+  chat: (buyer: string, messages: { role: string; text: string }[]) => req<DeskReply>("/api/desk/agent", post({ buyer, messages })),
+  reset: () => req<{ ok: boolean }>("/api/desk/reset", { method: "POST" }),
+  proof: (orderId: string, photo: Blob, extra: { observed_qty?: number; vin?: string; odometer_km?: number } = {}) => {
+    const fd = new FormData();
+    fd.append("order_id", orderId);
+    fd.append("photo", photo, "proof.jpg");
+    if (extra.observed_qty) fd.append("observed_qty", String(extra.observed_qty));
+    if (extra.vin) fd.append("vin", extra.vin);
+    if (extra.odometer_km !== undefined && extra.odometer_km >= 0) fd.append("odometer_km", String(extra.odometer_km));
+    return req<ProofResult>("/api/desk/proof", { method: "POST", body: fd });
+  },
+};
+
+/** ₹ with Indian grouping; paise only for small unit prices. */
+export const rs = (n: number, paise = false) =>
+  `${n < 0 ? "−" : ""}₹${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: paise ? 2 : 0, maximumFractionDigits: paise ? 2 : 0 })}`;
+/** Unit price: paise below ₹100, whole rupees above. */
+export const unitRs = (n: number) => rs(n, n < 100 && Math.round(n) !== n);
+/** Big money: ₹16.54 L, ₹1.63 L, else ₹25,840. */
+export const big = (n: number) => (Math.abs(n) >= 100000 ? `₹${(n / 100000).toFixed(2)} L` : rs(Math.round(n)));
+export const art = (file: string) => (file ? `/art/${file}` : "");
+/** "kg" stays; "unit" → "units", "car" → "cars" when n ≠ 1. */
+export const units = (unit: string, n: number) => (unit === "kg" || n === 1 ? unit : `${unit}s`);
+
+export const TOOL_LABEL: Record<string, string> = {
+  check_inventory: "Checked stock",
+  find_or_create_pool: "Joined the group",
+  search_sellers: "Found sellers",
+  call_seller: "Called seller",
+  counter_offer: "Counter-offer",
+  best_quote: "Ranked quotes",
+  request_approval: "Asked for approval",
+  decide_approval: "Person decided",
+  place_order: "Placed order",
+  secure_payment: "Blocked payment",
+  verify_delivery: "Checked delivery",
+  release_payment: "Released payment",
+  credit_risk_check: "Credit check",
+  undo_last: "Undo",
+};

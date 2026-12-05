@@ -1,0 +1,55 @@
+# Toli
+
+**Buy together. Pay on proof.** Chennai kitchens, kiranas and housing societies pool what they buy. Toli phones the phone-only wholesalers at Koyambedu, bargains in Tamil and English, stops for a person's yes on anything outside the buyer's rules, holds the money in each buyer's own bank, and pays the seller only when Gemini has checked the delivery photo.
+
+Built for **Build with Gemini** (shortlisted 4 Dec 2026). People, sellers and prices in the demo are fictional or indicative, and labelled so.
+
+## The journey (what runs today)
+Need, spoken in Tanglish → Gemini turns it into an order → join a pool of 38 kitchens → Toli calls 3 sellers and counters → best quote → **out-of-policy, so a person approves** → order → UPI Reserve Pay block (mock) → delivery → **Gemini reads the photo, code checks it** → payment released → receipt.
+
+| Screens | Route |
+|---|---|
+| Website | `/`, `/how`, `/sellers`, `/pricing` |
+| Sign-in and onboarding (demo: no SMS is sent) | `/signin`, `/start/code`, `/start/role`, `/start/business`, `/start/voice`, `/start/rules` |
+| Buyer | `/app`, `/app/need`, `/app/pools`, `/app/pool`, `/app/call`, `/app/offers`, `/app/approve`, `/app/pay`, `/app/track`, `/app/proof`, `/app/paid`, `/app/insights`, `/app/calls`, `/app/problem` |
+| Seller (Murugan, Koyambedu) | `/seller`, `/seller/request`, `/seller/dispatch`, `/seller/payouts` |
+| How the AI works | `/ai/agent` (live tool log), `/ai/prices`, `/ai/pools`, `/ai/rules` |
+| Ops desk | `/ops`: approvals, undo, reset |
+
+The UI is the "Frame Glass" design: frosted glass over real Chennai market photos, light and dark, desktop and phone.
+
+## Architecture (from the solution-architecture slide)
+> A real phone line into Gemini Live, an ADK agent team, and code that holds the money. Services run on Cloud Run (asia-south1, Mumbai); state in Firestore; every AI call routed through Vertex AI with daily caps, evaluation gates and Model Armor.
+
+| Slide box | In this repo | Status |
+|---|---|---|
+| **Gemini 3.8 Flash**, reasoning and tools | `app/desk/agent.py`, `app/gemini.py`: function calling over the desk tools | Built |
+| **Gemini 3.5 Flash-Lite**, high volume | `app/gemini.py` fast client | Built |
+| **Gemini Live**, voice | `app/live.py`: browser mic ↔ Live API over WebSocket, with the tools | Built (browser). Phone leg: next |
+| **Vision Proof** | `app/desk/proof.py`: Gemini reads the photo, then `verify_delivery` (code) decides | Built |
+| **AI Studio key first, Vertex AI fallback, daily cap** | `app/gemini.py`, `TOLI_DAILY_LLM_CAP` | Built |
+| **Firestore**, state | `app/desk/persist.py`: `desk_pools`, `desk_orders`, `desk_approvals`, `desk_log`, `desk_meta` (Native mode, asia-south1) | Built |
+| **Cloud Storage**, proof photos | `app/desk/photos.py`: private bucket, `proof/{order}/{time}.jpg` | Built |
+| **Code holds the money** | `app/desk/engine.py`: price caps, terms, approval gate, payment hold and release are plain code. The model never sets a price or approves. | Built |
+| **Human in the loop** | `request_approval` → `/api/desk/approvals/{id}` (a person only) → `place_order` | Built |
+| **UPI Reserve Pay** | `secure_payment` / `release_payment` | Mocked |
+| **Exotel / Plivo phone line** + noise filter + measured latency + fallbacks | Phone gateway on Cloud Run (needs a public `wss://` URL) | Next |
+| **Cloud Run** (asia-south1) + **Secret Manager** | `Dockerfile`, `cloudbuild.yaml` | Ready, not deployed |
+| **ADK agent team over A2A** (Orchestrator, Fusion, Caller, Deal, Vision, Pay, Credit, Human) | One agent with the same tools today | Planned |
+| **Model Armor**, evaluation gates | – | Planned |
+
+Run locally with `TOLI_STORE=json`, or point at Firestore with `TOLI_STORE=firestore` (uses your gcloud Application Default Credentials).
+
+## Run
+```bash
+python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt
+cd web && npm install && npm run build && cd ..
+.venv/Scripts/python -m uvicorn app.main:app --app-dir . --port 8000     # http://localhost:8000
+.venv/Scripts/python -m pytest -q                                       # mock AI, local JSON store
+```
+Copy `.env.example` to `.env` (git-ignored) and set `GEMINI_API_KEY`, `GOOGLE_CLOUD_PROJECT`, `TOLI_STORE`, `TOLI_PROOF_BUCKET`. Never commit keys.
+
+## Rules
+- No generated images or art. Graphics are drawn in code; photos are real and credited (`web/public/art/fg/credits.json`, `web/public/art/cars/`).
+- The model never sets a price, approves its own deal or moves money.
+- Earlier screens (car pooling, quote X-ray) still run at `/legacy`, `/cars`, `/xray`, `/tolis`, `/dealer`.

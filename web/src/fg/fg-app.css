@@ -1,0 +1,116 @@
+/* Frame Glass app layout: the canvas screens are fixed 1440 x 1000 boards; the app needs the same look at any size. */
+html, body { margin: 0; background: #0C0B13; }
+.fg.fgPage { min-height: 100vh; padding: 28px 32px 40px; }
+.fg .fgWrap { position: relative; max-width: 1560px; margin: 0 auto; }
+.fg .fgFrame { min-height: calc(100vh - 68px); }
+.fg .fgFrame > .ph { height: 100%; max-height: 720px; }
+.fg .fgFrame > .fgMelt { position: absolute; left: 0; right: 0; top: 0; height: 720px; pointer-events: none; }
+.fg .fgGhost { position: absolute; left: 0; right: 0; top: 104px; text-align: center; font-size: var(--gs, 86px); line-height: .95; z-index: 2; padding: 0 140px; }
+.fg .fgContent { position: relative; z-index: 3; padding: calc(144px + var(--gs, 86px)) 34px 34px 124px; }
+.fg .fgRail { top: 520px; }
+.fg .fgBottomNav { display: none; }
+.fg button { cursor: pointer; font-family: inherit; }
+.fg button.rb, .fg button.cb { border: 0; padding: 0; }
+.fg button.cb { border: 1px solid var(--line); }
+.fg button.chip { border: 0; cursor: pointer; font-family: inherit; }
+.fg .btn[disabled], .fg .btn2[disabled] { opacity: .5; pointer-events: none; }
+.fg .fgLink { color: var(--ac); font-weight: 700; font-size: 14px; background: none; border: 0; padding: 0; }
+.fg .fgScroll { max-height: 520px; overflow: auto; }
+.fg .fgNote { font-size: 12px; color: var(--lb); }
+.fg .fgErr { background: var(--bdb); color: var(--bd); border-radius: 18px; padding: 12px 16px; font-size: 14px; }
+.fg .fgToast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 50; background: var(--ac); color: var(--aci); padding: 12px 20px; border-radius: 999px; font-weight: 700; font-size: 14px; box-shadow: 0 14px 30px rgba(20, 14, 70, .3); animation: pop .4s cubic-bezier(.34, 1.56, .64, 1) both; }
+.fg .fgSr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fg textarea { padding: 14px; height: auto; resize: none; }
+.fg a:focus-visible, .fg button:focus-visible, .fg input:focus-visible, .fg textarea:focus-visible { outline: 3px solid var(--ac2); outline-offset: 2px; }
+
+/* auth: photo left, solid panel right */
+.fg .fgAuthPanel { position: absolute; right: 0; top: 0; bottom: 0; width: min(600px, 46%); background: var(--s); border-radius: 44px 0 0 44px; padding: 60px 64px; z-index: 4; overflow: auto; }
+.fg .fgAuthGhost { position: absolute; left: 60px; top: 150px; width: min(640px, 48%); font-size: clamp(54px, 6vw, 88px); line-height: .95; z-index: 2; }
+.fg .fgAuthSub { position: absolute; left: 64px; top: calc(150px + 2 * clamp(54px, 6vw, 88px) + 28px); width: min(420px, 40%); margin: 0; font-size: 17px; line-height: 1.55; color: rgba(255, 255, 255, .92); z-index: 2; }
+.fg .fgAuthQuote { position: absolute; left: 40px; bottom: 40px; width: min(470px, 44%); margin: 0; border-radius: 32px; padding: 22px 24px; z-index: 3; }
+
+/* marketing hero */
+.fg .fgHeroGhost { position: absolute; left: 0; right: 0; top: 140px; text-align: center; font-size: var(--gs, 104px); line-height: .92; z-index: 2; }
+.fg .fgHeroPara { position: absolute; left: 150px; width: 300px; margin: 0; font-size: 15px; line-height: 1.55; color: rgba(255, 255, 255, .92); z-index: 2; }
+
+@media (max-width: 1200px) {
+  .fg .fgGhost { --gs: 64px !important; }
+}
+@media (max-width: 900px) {
+  .fg.fgPage { padding: 10px 10px 96px; }
+  .fg .fgFrame { min-height: calc(100vh - 106px); border-width: 6px; }
+  .fg .fgGhost { top: 84px; padding: 0 18px; --gs: 40px !important; line-height: 1; }
+  .fg .fgContent { padding: calc(110px + var(--gs, 40px)) 14px 24px !important; }
+  .fg .fgPills .pill { height: 50px; padding: 0 16px 0 8px; font-size: 14px; }
+  .fg .fgPills .pill .orb { width: 36px !important; height: 36px !important; }
+  .fg .fgPills .fgTalkLabel { display: none; }
+  .fg .card { padding: 18px; border-radius: 24px; }
+  .fg .fgBottomNav { display: flex; position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: min(390px, 100%); height: 78px; background: var(--s); border-radius: 30px 30px 0 0; align-items: center; justify-content: space-around; padding: 0 10px; z-index: 40; box-shadow: 0 -10px 30px rgba(0, 0, 0, .12); }
+  .fg .fgBottomNav a { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: var(--lb); }
+  .fg .fgBottomNav a.on { color: var(--ac); }
+  .fg .fgBottomNav a.fab { width: 62px; height: 62px; border-radius: 50%; background: var(--ac2); display: grid; place-items: center; margin-top: -34px; box-shadow: 0 12px 26px rgba(226, 98, 43, .45); border: 6px solid var(--s); color: #fff; }
+  .fg .fgAuthPanel { position: relative; width: auto; border-radius: 32px; margin: 300px 0 0; padding: 30px 22px; }
+  .fg .fgAuthGhost { left: 22px; top: 96px; width: auto; right: 22px; font-size: 46px; }
+  .fg .fgAuthSub { left: 24px; right: 24px; width: auto; top: 200px; font-size: 15px; }
+  .fg .fgAuthQuote { display: none; }
+  .fg .fgHeroGhost { top: 92px; --gs: 46px !important; padding: 0 16px; }
+  .fg .fgHeroPara { left: 22px; right: 22px; width: auto; top: 220px !important; }
+  .fg .fgHeroCards { position: relative !important; left: auto !important; right: auto !important; top: auto !important; bottom: auto !important; width: auto !important; margin: 330px 12px 12px; border-radius: 30px !important; padding: 22px !important; }
+  .fg .fgHeroCards + .fgHeroCards { margin-top: 12px; }
+  .fg .fgHide { display: none !important; }
+  .fg .fgStack { flex-direction: column; align-items: stretch !important; }
+  .fg .fgTableHead { display: none !important; }
+}
+
+/* ===================================================================== Glass pass (5 Dec): rich frosted glass, one continuous photo, smooth flow */
+.fg[data-theme="light"] {
+  --g1: rgba(255, 255, 255, .62); --g2: rgba(246, 244, 252, .38); --gb: rgba(255, 255, 255, .78); --gh: rgba(255, 255, 255, .95);
+  --gin: rgba(255, 255, 255, .5); --gfield: rgba(255, 255, 255, .7); --gsh: 0 30px 70px -30px rgba(34, 24, 90, .42), 0 2px 6px rgba(34, 24, 90, .06);
+  --tint: linear-gradient(180deg, rgba(236, 233, 246, 0) 0%, rgba(236, 233, 246, .42) 46%, rgba(232, 228, 242, .72) 100%);
+}
+.fg[data-theme="dark"] {
+  --g1: rgba(46, 44, 70, .58); --g2: rgba(22, 21, 34, .42); --gb: rgba(255, 255, 255, .13); --gh: rgba(255, 255, 255, .18);
+  --gin: rgba(255, 255, 255, .06); --gfield: rgba(12, 11, 20, .45); --gsh: 0 30px 70px -26px rgba(0, 0, 0, .8), 0 2px 6px rgba(0, 0, 0, .3);
+  --tint: linear-gradient(180deg, rgba(12, 11, 19, 0) 0%, rgba(14, 13, 22, .5) 46%, rgba(12, 11, 19, .8) 100%);
+}
+/* the photo runs the full height of the frame; below the hero it is frosted, not cut off */
+.fg .fgFrame > .ph { height: 100%; max-height: none; }
+.fg .fgFrost { position: absolute; inset: 0; pointer-events: none; backdrop-filter: blur(34px) saturate(1.5);
+  -webkit-mask-image: linear-gradient(180deg, transparent 18%, #000 52%); mask-image: linear-gradient(180deg, transparent 18%, #000 52%); }
+.fg .fgTint { position: absolute; inset: 0; pointer-events: none; background: var(--tint); }
+
+/* glass cards: layered gradient, blur, hairline highlight, deep soft shadow */
+.fg .card {
+  position: relative; background: linear-gradient(155deg, var(--g1), var(--g2));
+  backdrop-filter: blur(28px) saturate(1.7);
+  border: 1px solid var(--gb); box-shadow: inset 0 1px 0 var(--gh), var(--gsh);
+  --in: var(--gin); --card: var(--gfield);
+}
+.fg .card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(120% 60% at 0% 0%, rgba(255, 255, 255, .22), transparent 55%); }
+.fg .card > * { position: relative; }
+.fg .gl { box-shadow: inset 0 1px 0 var(--gh), var(--gsh); --in: var(--gin); --card: var(--gfield); }
+.fg .card input, .fg .card textarea, .fg .card select { backdrop-filter: blur(8px); }
+.fg a.card:hover, .fg .card:has(> a:hover) { box-shadow: inset 0 1px 0 var(--gh), 0 36px 80px -28px rgba(34, 24, 90, .5); }
+
+/* the rail, tab and pills get a touch of depth so they sit on the glass rather than float */
+.fg .pill, .fg .tab, .fg .rail { box-shadow: 0 10px 30px -14px rgba(20, 14, 70, .35); }
+
+/* flow between screens: the frame stays, the content crossfades (View Transitions), then cards rise in */
+html.fgReady .fg .frame { animation: none; }
+html.fgReady .fg .rail, html.fgReady .fg .nav, html.fgReady .fg .tab, html.fgReady .fg .pill { animation-duration: .45s; animation-delay: 0s; }
+::view-transition-old(root) { animation: fgOut .32s cubic-bezier(.4, 0, .2, 1) both; }
+::view-transition-new(root) { animation: fgIn .46s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes fgOut { to { opacity: 0; filter: blur(8px); transform: scale(.992); } }
+@keyframes fgIn { from { opacity: 0; filter: blur(10px); transform: scale(1.008); } }
+html { scroll-behavior: smooth; }
+.fg .bd { transition: background-image .6s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+@media (max-width: 900px) {
+  .fg .card { backdrop-filter: blur(20px) saturate(1.5); }
+}
+/* inside a card the step tracker wraps instead of clipping */
+.fg .card .fgSteps { flex-wrap: wrap; row-gap: 10px; }

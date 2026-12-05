@@ -1,0 +1,67 @@
+// Toli app: Frame Glass journey screens (website, sign-in, buyer, seller, AI, ops) on the live Toli Desk.
+import { lazy, Suspense, useEffect } from "react";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { installFlow } from "./fg/flow";
+import { FgProvider } from "./fg/store";
+import { Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from "./fg/pages/Site";
+import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pay, PoolDetail, Problem, Proof, Track } from "./fg/pages/Buyer";
+import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
+import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
+
+const LegacyApp = lazy(() => import("./legacy/LegacyApp"));
+const LEGACY = ["/legacy", "/cars", "/xray", "/ask", "/tolis", "/dealer"];
+
+function ScrollTop() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => installFlow(navigate), [navigate]);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior }); }, [pathname]);
+  return null;
+}
+
+export default function App() {
+  const { pathname } = useLocation();
+  if (LEGACY.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+    return <Suspense fallback={null}><LegacyApp /></Suspense>;
+  }
+  return (
+    <FgProvider>
+      <ScrollTop />
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/how" element={<How />} />
+        <Route path="/sellers" element={<Sellers />} />
+        <Route path="/pricing" element={<Pricing />} />
+        <Route path="/signin" element={<SignIn />} />
+        <Route path="/start/code" element={<Code />} />
+        <Route path="/start/:step" element={<Onboard />} />
+        <Route path="/app" element={<Home />} />
+        <Route path="/app/need" element={<Need />} />
+        <Route path="/app/match" element={<Match />} />
+        <Route path="/app/pools" element={<Match />} />
+        <Route path="/app/pool" element={<PoolDetail />} />
+        <Route path="/app/call" element={<LiveCall />} />
+        <Route path="/app/offers" element={<Offers />} />
+        <Route path="/app/approve" element={<Approve />} />
+        <Route path="/app/pay" element={<Pay />} />
+        <Route path="/app/track" element={<Track />} />
+        <Route path="/app/proof" element={<Proof />} />
+        <Route path="/app/paid" element={<Paid />} />
+        <Route path="/app/insights" element={<Insights />} />
+        <Route path="/app/calls" element={<Calls />} />
+        <Route path="/app/problem" element={<Problem />} />
+        <Route path="/seller" element={<SellerHome />} />
+        <Route path="/seller/request" element={<SellerRequest />} />
+        <Route path="/seller/dispatch" element={<Dispatch />} />
+        <Route path="/seller/payouts" element={<Payouts />} />
+        <Route path="/ai" element={<Agent />} />
+        <Route path="/ai/agent" element={<Agent />} />
+        <Route path="/ai/prices" element={<Prices />} />
+        <Route path="/ai/pools" element={<Pools />} />
+        <Route path="/ai/rules" element={<Rules />} />
+        <Route path="/ops" element={<Ops />} />
+        <Route path="*" element={<Landing />} />
+      </Routes>
+    </FgProvider>
+  );
+}

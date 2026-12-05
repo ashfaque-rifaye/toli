@@ -1,0 +1,234 @@
+// Frame Glass building blocks for the Toli app. Each mirrors a helper in build-with-gemini/design/frame-glass/fg_core.py,
+// so screens here match the canvas boards.
+import type { CSSProperties, ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { P, type IconName } from "./icons";
+import { useFg } from "./store";
+
+// ---------------------------------------------------------------- photos (real, credited: public/art/fg/credits.json)
+const F = "/art/fg/";
+export const PH: Record<string, string> = {
+  kitchen: "/art/buyer-kitchen.jpg", murugan: "/art/seller-murugan.jpg", selvi: "/art/seller-selvi.jpg", royal: "/art/seller-royal.jpg",
+  onion: "/art/goods-onion.jpg", society: "/art/journey-society.jpg", kirana: "/art/journey-kirana.jpg", dealer: "/art/seller-cardealer.jpg",
+  onionsacks: F + "onion-mandi.jpg", apartment: F + "apartment.jpg", banana: F + "banana.jpg", biryani1: F + "biryani-1.jpg", biryani2: F + "biryani-2.jpg",
+  dosa: F + "chef-dosa.jpg", porters: F + "face-01.jpg", vendor: F + "face-11.jpg", coconut: F + "face-30.jpg", mango: F + "face-44.jpg",
+  mkt3: F + "mkt-03.jpg", mkt4: F + "mkt-04.jpg", mkt6: F + "mkt-06.jpg", spice: F + "spice-1.jpg", tnagar: F + "tnagar.jpg",
+  tomato2: F + "tomato-02.jpg", tomato6: F + "tomato-06.jpg", truck1: F + "truck-1.jpg", truck2: F + "truck-2.jpg", veg: F + "veg-colour.jpg", vegshop: F + "veg-saidapet.jpg",
+};
+export const ph = (k: string) => PH[k] ?? (k.startsWith("/") ? k : `/art/${k}`);
+
+// ---------------------------------------------------------------- atoms
+export function Ic({ n, s = 18, c = "currentColor", w = 1.8, fill = "none" }: { n: IconName; s?: number; c?: string; w?: number; fill?: string }) {
+  return (
+    <svg aria-hidden="true" width={s} height={s} viewBox="0 0 24 24" fill={fill} stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none" }}>
+      <path d={P[n]} />
+    </svg>
+  );
+}
+
+export function Logo({ size = 38, word = true, fs = 22 }: { size?: number; word?: boolean; fs?: number }) {
+  const { theme } = useFg();
+  return (
+    <span className="row" style={{ gap: 8 }}>
+      <img className="logo3d" src={`/art/fg/brand/toli-mark-${theme}.png`} alt="Toli logo" style={{ width: size, height: size, objectFit: "contain" }} />
+      {word && <b style={{ fontSize: fs, fontWeight: 800, letterSpacing: "-.03em" }}>toli</b>}
+    </span>
+  );
+}
+
+export const Chip = ({ children, cls = "", style }: { children: ReactNode; cls?: string; style?: CSSProperties }) => <span className={`chip ${cls}`} style={style}>{children}</span>;
+
+export function Stat({ v, l, cls = "" }: { v: ReactNode; l: ReactNode; cls?: string }) {
+  return (
+    <div className="stat">
+      <b className={cls} style={{ fontSize: 30, fontWeight: 700, letterSpacing: "-.03em" }}>{v}</b>
+      <div className="lbl" style={{ marginTop: 2 }}>{l}</div>
+    </div>
+  );
+}
+
+const WH = [10, 22, 30, 16, 26, 12, 20, 28, 14, 24, 18, 10, 26, 16];
+export function Wave({ n = 14, live = true }: { n?: number; live?: boolean }) {
+  return (
+    <span className="wv" aria-hidden="true">
+      {Array.from({ length: n }, (_, i) => <span key={i} style={{ height: WH[i % WH.length], animationDelay: `${(i * 0.08).toFixed(2)}s`, animationPlayState: live ? "running" : "paused" }} />)}
+    </span>
+  );
+}
+
+export function Bubble({ who, text, me = false, sub }: { who: string; text: ReactNode; me?: boolean; sub?: string }) {
+  const st: CSSProperties = me
+    ? { background: "var(--ac)", color: "var(--aci)", borderRadius: "20px 20px 6px 20px", alignSelf: "flex-end" }
+    : { background: "var(--acs)", borderRadius: "20px 20px 20px 6px" };
+  return (
+    <p className="bub" style={{ margin: 0, padding: "12px 16px", fontSize: 14, lineHeight: 1.45, maxWidth: "88%", ...st }}>
+      <b>{who}:</b> {text}
+      {sub && <span style={{ display: "block", fontSize: 12, opacity: 0.75, marginTop: 4 }}>{sub}</span>}
+    </p>
+  );
+}
+
+export function Avs({ keys, size = 36 }: { keys: string[]; size?: number }) {
+  return (
+    <span className="row" style={{ gap: 0 }}>
+      {keys.map((k, i) => (
+        <img key={k + i} src={ph(k)} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", border: "3px solid var(--card)", marginLeft: i ? -10 : 0 }} />
+      ))}
+    </span>
+  );
+}
+
+export function Head({ t, right }: { t: ReactNode; right?: ReactNode }) {
+  return (
+    <div className="row sb" style={{ marginBottom: 14 }}>
+      <h2 className="h" style={{ fontSize: 20 }}>{t}</h2>
+      {right}
+    </div>
+  );
+}
+
+export function Field({ icon, label, value, caret = true }: { icon: IconName; label: string; value: ReactNode; caret?: boolean }) {
+  return (
+    <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span className="lbl row" style={{ gap: 5 }}><Ic n={icon} s={12} />{label}</span>
+      <span className="row" style={{ gap: 16, fontSize: 16, fontWeight: 600 }}>{value}{caret && <Ic n="down" s={15} />}</span>
+    </span>
+  );
+}
+
+export function Grid({ cols, children, gap = 16, style }: { cols: string; children: ReactNode; gap?: number; style?: CSSProperties }) {
+  const n = cols.trim().split(/\s+/).length;
+  return <div className={`grid${n}`} style={{ display: "grid", gridTemplateColumns: cols.replace(/(\d*\.?\d+fr)/g, "minmax(0,$1)"), gap, alignItems: "start", ...style }}>{children}</div>;
+}
+
+export function Bar({ pct, color }: { pct: number; color?: string }) {
+  return <span className="bar" style={{ display: "block" }}><i style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: color }} /></span>;
+}
+
+/** Journey progress, as on the canvas (fg_core.steps). */
+export const FLOW = ["Need", "Pool", "Bargain", "Approve", "Pay", "Deliver", "Paid"];
+export function Steps({ active, items = FLOW }: { active: number; items?: string[] }) {
+  return (
+    <span className="row fgSteps" style={{ gap: 6 }} aria-label={`Step ${active + 1} of ${items.length}: ${items[active]}`}>
+      {items.map((s, i) => {
+        const done = i < active, cur = i === active;
+        return (
+          <span key={s} className="row" style={{ gap: 6 }}>
+            <span className="row" style={{ gap: 7, fontSize: 12, fontWeight: cur ? 800 : 600, color: done || cur ? undefined : "var(--lb)" }}>
+              <span style={{ width: 26, height: 26, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 800, background: done || cur ? "var(--ac)" : "var(--acs)", color: done || cur ? "var(--aci)" : "var(--lb)", boxShadow: cur ? "0 0 0 5px var(--acs)" : undefined }}>
+                {done ? <Ic n="check" s={13} w={3} /> : i + 1}
+              </span>
+              {s}
+            </span>
+            {i < items.length - 1 && <span aria-hidden="true" style={{ width: 18, height: 2, borderRadius: 2, background: done ? "var(--ac)" : "var(--line)" }} />}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export function Corner({ left, top, bottom, right, at, s = 30 }: { left?: string; top?: string; bottom?: string; right?: string; at: string; s?: number }) {
+  return <span aria-hidden="true" style={{ position: "absolute", left, top, bottom, right, width: s, height: s, zIndex: 4, background: `radial-gradient(circle at ${at},transparent ${s - 0.5}px,var(--s) ${s}px)` }} />;
+}
+
+export function Toast({ text }: { text: string | null }) {
+  return text ? <div className="fgToast" role="status">{text}</div> : null;
+}
+
+// ---------------------------------------------------------------- navigation
+export type NavItem = [IconName, string, string]; // icon, label, path
+export const BUYER_NAV: NavItem[] = [["home", "Home", "/app"], ["grid", "Pools", "/app/pools"], ["phone", "Calls", "/app/calls"], ["camera", "Proof", "/app/proof"], ["chart", "Insights", "/app/insights"]];
+export const AI_NAV: NavItem[] = [["spark", "Agent", "/ai/agent"], ["chart", "Prices", "/ai/prices"], ["users", "Pools", "/ai/pools"], ["shield", "Rules", "/ai/rules"], ["phone", "Desk", "/ops"]];
+export const SELL_NAV: NavItem[] = [["home", "Home", "/seller"], ["basket", "Requests", "/seller/request"], ["truck", "Dispatch", "/seller/dispatch"], ["wallet", "Payouts", "/seller/payouts"], ["chat", "Buyer app", "/app"]];
+const PHONE_NAV: NavItem[] = [["home", "Home", "/app"], ["grid", "Pools", "/app/pools"], ["mic", "Talk", "/app/need"], ["camera", "Proof", "/app/proof"], ["users", "Me", "/app/insights"]];
+
+function Nav({ items, active }: { items: NavItem[]; active: string }) {
+  return (
+    <nav aria-label="Main" className="nav gl" style={{ top: 110 }}>
+      {items.map(([n, lab, to]) => (
+        <Link key={to} className={`rb${n === active ? " on" : ""}`} to={to} aria-label={lab} title={lab} aria-current={n === active ? "page" : undefined}><Ic n={n} s={19} /></Link>
+      ))}
+    </nav>
+  );
+}
+
+function Rail({ who }: { who: string }) {
+  const { theme, setTheme, say } = useFg();
+  const dark = theme === "dark";
+  return (
+    <div className="rail fgRail">
+      <img src={ph(who)} alt="Your profile" style={{ width: 50, height: 50, borderRadius: "50%", objectFit: "cover" }} />
+      <button className="rb" type="button" aria-label="Alerts" style={{ background: "var(--card)", position: "relative" }} onClick={() => say("No new alerts")}>
+        <Ic n="bell" s={19} /><span style={{ position: "absolute", top: 10, right: 12, width: 9, height: 9, borderRadius: "50%", background: "var(--ac2)" }} />
+      </button>
+      <span style={{ height: 14 }} />
+      <Link className="rb" to="/start/rules" aria-label="Settings" style={{ background: "var(--card)" }}><Ic n="gear" s={19} /></Link>
+      <button type="button" className={`rb${dark ? " on" : ""}`} aria-label="Dark mode" aria-pressed={dark} style={dark ? undefined : { background: "var(--card)" }} onClick={() => setTheme("dark")}><Ic n="moon" s={19} /></button>
+      <button type="button" className={`rb${dark ? "" : " on"}`} aria-label="Light mode" aria-pressed={!dark} style={dark ? { background: "var(--card)" } : undefined} onClick={() => setTheme("light")}><Ic n="sun" s={19} /></button>
+    </div>
+  );
+}
+
+function SidePills({ home = "/app" }: { home?: string }) {
+  return (
+    <div className="fgPills">
+      <Link className="pill" to={home} style={{ position: "absolute", left: 24, top: 14, zIndex: 4, padding: "0 22px 0 12px" }} aria-label="Toli home"><Logo size={38} /></Link>
+      <Link className="pill" to="/app/need" style={{ position: "absolute", right: 24, top: 14, zIndex: 4, gap: 10, padding: "0 10px 0 22px" }}>
+        <span className="fgTalkLabel">Talk to Toli</span>
+        <span className="orb" style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--ac2)", display: "grid", placeItems: "center", color: "#fff" }}><Ic n="mic" s={19} c="#fff" w={2} /></span>
+      </Link>
+    </div>
+  );
+}
+
+function BottomNav() {
+  const loc = useLocation();
+  return (
+    <nav aria-label="Main" className="fgBottomNav">
+      {PHONE_NAV.map(([n, lab, to]) =>
+        n === "mic" ? (
+          <Link key={to} to={to} className="fab" aria-label="Talk to Toli"><Ic n="mic" s={22} c="#fff" w={2.2} /></Link>
+        ) : (
+          <Link key={to} to={to} className={loc.pathname === to ? "on" : ""}><Ic n={n} s={21} />{lab}</Link>
+        ),
+      )}
+    </nav>
+  );
+}
+
+/** The page: blurred greyscale backdrop and veil (fg_core.page). */
+export function Page({ photo, children, className = "" }: { photo: string; children: ReactNode; className?: string }) {
+  const { theme, toast } = useFg();
+  return (
+    <div className={`fg fgPage ${className}`} data-theme={theme}>
+      <div className="bd" aria-hidden="true" style={{ backgroundImage: `url(${ph(photo)})`, filter: "var(--bdf)", opacity: "var(--bdo)" as any, position: "fixed" }} />
+      <div aria-hidden="true" style={{ position: "fixed", inset: 0, background: "var(--veil)" }} />
+      <div className="fgWrap">{children}</div>
+      <Toast text={toast} />
+    </div>
+  );
+}
+
+/** A standard app screen (fg_core.app): framed photo that melts into the surface, pills, notch tab, nav, rail, ghost title. */
+export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV, active = "home", who = "kitchen", gs = 86, children, home }: {
+  ghost: ReactNode; photo: string; pos?: string; tab?: ReactNode; nav?: NavItem[]; active?: string; who?: string; gs?: number; children: ReactNode; home?: string;
+}) {
+  return (
+    <Page photo={photo}>
+      <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px` }}>
+        <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />
+        <div className="fgMelt" aria-hidden="true" style={{ background: "linear-gradient(180deg,var(--m0) 0%,var(--m1) 30%,transparent 100%)" }} />
+        <div className="fgFrost" aria-hidden="true" />
+        <div className="fgTint" aria-hidden="true" />
+        <SidePills home={home} />
+        {tab && <div className="tab">{tab}</div>}
+        <Nav items={nav} active={active} />
+        <Rail who={who} />
+        <h1 className="ghost fgGhost">{ghost}</h1>
+        <div className="pad fgContent">{children}</div>
+      </main>
+      <BottomNav />
+    </Page>
+  );
+}

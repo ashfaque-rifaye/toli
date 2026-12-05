@@ -1,0 +1,75 @@
+/* v5: agentic dealer calls + Gemini Live call screen */
+
+.btn.sm { height: 34px; padding: 0 14px; font-size: 13px; }
+.btn.btn-lg { height: 56px; padding: 0 28px; font-size: 16px; }
+.btn.ghost { background: transparent; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.good-t { color: var(--mint); } .warn-t { color: var(--amber); }
+.strike { text-decoration: line-through; text-decoration-color: rgba(255, 138, 122, 0.8); }
+
+.topnav .talk.call { padding: 6px 14px; background: linear-gradient(135deg, rgba(110, 240, 181, 0.22), rgba(125, 249, 255, 0.12)); border-color: rgba(110, 240, 181, 0.45); }
+
+/* ---- dealer calls ---- */
+.dealer-calls { position: relative; overflow: hidden; }
+.dealer-calls::before { content: ""; position: absolute; inset: -1px; pointer-events: none; border-radius: inherit; background: radial-gradient(60% 80% at 100% 0%, rgba(255, 217, 160, 0.12), transparent 60%); }
+.dealer-calls.compact { padding: 14px; border-radius: 20px; }
+.dealer-calls.compact .h3 { font-size: 15px; }
+.call-row { padding: 12px 14px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.22); transition: border-color 0.4s, background 0.4s; }
+.call-row.shown { border-color: rgba(125, 249, 255, 0.22); animation: msgIn 0.45s var(--ease); }
+.call-ic { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+.call-row.dialing .call-ic { color: var(--amber); animation: ring 1.2s ease-in-out infinite; }
+.call-ic.improved { background: rgba(110, 240, 181, 0.16); color: var(--mint); }
+.call-ic.final { background: rgba(255, 217, 160, 0.16); color: var(--amber); }
+@keyframes ring { 0%, 100% { transform: rotate(0); box-shadow: 0 0 0 0 rgba(255, 217, 160, 0.4); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(12deg); box-shadow: 0 0 0 8px rgba(255, 217, 160, 0); } 60% { transform: rotate(0); } }
+.call-wave { display: inline-flex; align-items: center; gap: 3px; height: 26px; }
+.call-wave i { width: 3px; height: 6px; border-radius: 3px; background: var(--amber); opacity: 0.7; }
+.call-wave.live i { animation: wave 0.9s ease-in-out infinite; }
+@keyframes wave { 50% { height: 24px; opacity: 1; } }
+.transcript { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border-radius: 14px; background: rgba(0, 0, 0, 0.25); border: 1px solid rgba(255, 255, 255, 0.08); max-height: 320px; overflow: auto; }
+.tline { display: grid; grid-template-columns: 56px 1fr; gap: 10px; font-size: 13.5px; line-height: 1.45; animation: msgIn 0.35s var(--ease) both; }
+.tline .who { font: 600 10.5px/1.9 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.tline.toli .who { color: var(--cyan); }
+.tline.dealer .who { color: var(--amber); }
+.neg-sum { display: grid; grid-template-columns: 1fr auto; gap: 12px 18px; margin-top: 14px; padding: 16px; border-radius: 18px; background: linear-gradient(135deg, rgba(125, 249, 255, 0.08), rgba(255, 217, 160, 0.08)); border: 1px solid rgba(255, 255, 255, 0.14); animation: msgIn 0.5s var(--ease); }
+
+/* ---- live call ---- */
+.live-call { position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 10px; padding: max(18px, env(safe-area-inset-top)) clamp(16px, 4vw, 40px) max(16px, env(safe-area-inset-bottom)); background: radial-gradient(70% 55% at 50% 30%, #18244e, #03050a 75%); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); animation: fadeIn 0.3s; }
+.lc-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 760px; width: 100%; margin: 0 auto; }
+.lc-stage { display: grid; justify-items: center; gap: 10px; }
+.lc-stage canvas, .lc-stage .orb { max-width: min(260px, 52vw); max-height: min(260px, 30vh); }
+.lc-state { font: 500 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); }
+.lc-feed { width: 100%; max-width: 760px; margin: 0 auto; overflow: auto; display: grid; align-content: start; gap: 10px; padding: 4px 2px 10px; min-height: 0; }
+.lc-line { padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.45; white-space: pre-wrap; animation: msgIn 0.3s var(--ease); max-width: 88%; }
+.lc-line .who { display: block; font: 600 10px var(--mono); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 3px; opacity: 0.7; }
+.lc-line.you { justify-self: end; background: rgba(255, 255, 255, 0.92); color: #0a0f1c; border-bottom-right-radius: 6px; }
+.lc-line.toli { justify-self: start; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-bottom-left-radius: 6px; }
+.lc-hints { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.lc-hints span { padding: 8px 14px; border-radius: 999px; font-size: 13px; color: var(--muted); border: 1px dashed rgba(255, 255, 255, 0.18); }
+.lc-controls { display: flex; justify-content: center; gap: 18px; align-items: center; }
+.lc-controls .round { width: 62px; height: 62px; }
+.round.hang { background: #ff4d5e; color: #fff; border: 0; box-shadow: 0 10px 34px rgba(255, 77, 94, 0.45); }
+.step .dot.pulse { animation: think 0.9s ease-in-out infinite; }
+@media (max-width: 640px) {
+  .lc-line { font-size: 14px; max-width: 94%; }
+  .neg-sum { grid-template-columns: 1fr; }
+  .neg-sum > div[style*="right"] { text-align: left !important; }
+  .topnav .talk.call { display: none; }
+}
+@media (max-width: 640px) {
+  .call-row > .row:first-child { flex-wrap: wrap !important; }
+  .call-row > .row:first-child > .price-box { width: 100%; display: flex; align-items: baseline; gap: 10px; justify-content: flex-start; text-align: left !important; }
+  .call-row .chip { white-space: normal; max-width: 100%; }
+  .dealer-calls .row.between > .row { width: 100%; }
+}
+
+/* real car photos (Wikimedia Commons, credited) */
+.car-photo { position: absolute; inset: 0; overflow: hidden; background: #0b0f18; }
+.car-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.car-photo-none { display: grid; place-items: center; height: 100%; color: var(--faint); font: 500 14px var(--mono); }
+.photo-credit { position: absolute; right: 8px; bottom: 6px; z-index: 3; font: 400 9.5px/1.2 var(--mono); color: rgba(255, 255, 255, 0.75); background: rgba(0, 0, 0, 0.45); padding: 2px 6px; border-radius: 6px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.photo-credit:hover { color: #fff; }
+.tcard-art .photo-credit { bottom: auto; top: 44px; right: 10px; }
+.detail-art { position: relative; min-height: 260px; border-radius: 22px; overflow: hidden; }
+.hero-credit { position: absolute; right: 14px; bottom: 14px; }
+/* real-photo hero: stronger left shade so the headline reads on daylight photos */
+.hero-shade { background: linear-gradient(180deg, rgba(5, 8, 18, 0.6) 0%, rgba(5, 8, 18, 0.1) 34%, rgba(5, 8, 18, 0.1) 58%, rgba(5, 7, 12, 0.94) 100%), linear-gradient(90deg, rgba(5, 8, 18, 0.82) 0%, rgba(5, 8, 18, 0.55) 38%, transparent 62%); }

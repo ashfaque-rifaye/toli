@@ -1,0 +1,22 @@
+{
+  "name": "Toli: buy together, never overpay",
+  "short_name": "Toli",
+  "description": "Pool with people buying the same car, X-ray dealer quotes, and make dealers compete for your group.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05070C",
+  "theme_color": "#05070C",
+  "categories": ["shopping", "finance", "lifestyle"],
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "X-ray a quote", "url": "/xray" },
+    { "name": "My Tolis", "url": "/tolis" }
+  ]
+}

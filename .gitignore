@@ -1,0 +1,15 @@
+.venv/
+**/node_modules/
+web/dist/
+data/*.json
+!data/.gitkeep
+**/__pycache__/
+.pytest_cache/
+*.tsbuildinfo
+.env
+
+# not part of the app
+logo/
+*.tmp
+.env.*
+!.env.example

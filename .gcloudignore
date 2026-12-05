@@ -1,0 +1,11 @@
+.venv
+**/node_modules
+web/dist
+data
+**/__pycache__
+.git
+docs
+*.md
+!Dockerfile
+tools
+tests

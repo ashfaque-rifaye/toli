@@ -1,0 +1,376 @@
+"""Toli API (FastAPI) + static web app. One container on Cloud Run, same shape as Project Tesselle."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+
+from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket
+from fastapi import Form
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import config, gemini, store
+from .agent import AgentReply, ChatMsg
+from .agent import respond as agent_respond
+from .intake import parse_want
+from .models import Offer, OfferInput, Want, WantDraft
+from .pools import DealerView, Pool, RankedOffer, dealer_view, rank_offers
+from .xray import SAMPLE_QUOTE, XrayReport, analyse, xray_quote
+from . import voice as voice_mod
+from .catalog import CARS, CITIES
+from .fairprice import FairPrice, estimate
+from . import live as live_mod
+from .negotiate import Negotiation, latest as latest_negotiation, negotiate as run_negotiation
+from .desk import agent as desk_agent, engine as desk
+
+logging.basicConfig(level=logging.INFO)
+app = FastAPI(title="Toli", version="0.2.0")
+
+ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
+
+
+def _ai_error(e: Exception) -> HTTPException:
+    if isinstance(e, gemini.BudgetExceeded):
+        return HTTPException(429, str(e))
+    logging.exception("model call failed")
+    return HTTPException(502, "Gemini could not process this right now. Please try again.")
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"ok": True}
+
+
+@app.get("/api/usage")
+def usage() -> dict:
+    return gemini.usage()
+
+
+# ---- Quote X-Ray -------------------------------------------------------------------------------
+
+
+@app.get("/api/xray/sample", response_model=XrayReport)
+def xray_sample() -> XrayReport:
+    return analyse(SAMPLE_QUOTE, "sample")
+
+
+@app.post("/api/xray", response_model=XrayReport)
+async def xray(quote: UploadFile = File(...)) -> XrayReport:
+    if quote.content_type not in ALLOWED_TYPES:
+        raise HTTPException(415, f"Unsupported file type {quote.content_type}. Use a photo (JPG, PNG, WebP) or a PDF.")
+    data = await quote.read()
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "File is larger than 6 MB.")
+    try:
+        return await xray_quote(data, quote.content_type)
+    except Exception as e:  # noqa: BLE001
+        raise _ai_error(e) from e
+
+
+# ---- Wants -------------------------------------------------------------------------------------
+
+
+class ParseIn(BaseModel):
+    text: str = Field(min_length=5, max_length=1000)
+
+
+class ParseOut(BaseModel):
+    draft: WantDraft
+    source: str
+
+
+class SaveIn(BaseModel):
+    draft: WantDraft
+    buyerName: str = Field(min_length=1, max_length=60)
+    commit: bool  # stands in for the refundable ₹10,000 UPI Reserve Pay block (simulated in dev)
+
+
+@app.post("/api/wants/parse", response_model=ParseOut)
+async def wants_parse(body: ParseIn) -> ParseOut:
+    try:
+        draft, source = await parse_want(body.text)
+    except Exception as e:  # noqa: BLE001
+        raise _ai_error(e) from e
+    return ParseOut(draft=draft, source=source)
+
+
+@app.post("/api/wants", response_model=Want)
+def wants_save(body: SaveIn) -> Want:
+    return store.add_want(body.draft, body.buyerName, body.commit)
+
+
+# ---- Pools & offers ----------------------------------------------------------------------------
+
+
+@app.get("/api/pools", response_model=list[Pool])
+def pools() -> list[Pool]:
+    return store.list_pools()
+
+
+class PoolDetail(BaseModel):
+    pool: Pool
+    ranked: list[RankedOffer]
+
+
+@app.get("/api/pools/{pool_id}", response_model=PoolDetail)
+def pool_detail(pool_id: str) -> PoolDetail:
+    pool, members = store.pool_with_members(pool_id)
+    if not pool:
+        raise HTTPException(404, "Pool not found")
+    return PoolDetail(pool=pool, ranked=rank_offers(store.list_offers(pool_id), pool, members))
+
+
+class NegotiateIn(BaseModel):
+    language: str = Field(default="en", max_length=5)
+
+
+@app.post("/api/pools/{pool_id}/negotiate", response_model=Negotiation)
+async def pool_negotiate(pool_id: str, body: NegotiateIn) -> Negotiation:
+    """Agentic dealer calls: one negotiation round per Toli (repeat requests return the same result)."""
+    try:
+        return await run_negotiation(pool_id, language=body.language)
+    except KeyError:
+        raise HTTPException(404, "Pool not found")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/pools/{pool_id}/negotiation", response_model=Negotiation | None)
+def pool_negotiation(pool_id: str) -> Negotiation | None:
+    return latest_negotiation(pool_id)
+
+
+@app.websocket("/api/live")
+async def live_call(ws: WebSocket) -> None:
+    await live_mod.call(ws)
+
+
+@app.get("/api/dealer/pools/{pool_id}", response_model=DealerView)
+def pool_for_dealer(pool_id: str) -> DealerView:
+    pool, _ = store.pool_with_members(pool_id)
+    if not pool:
+        raise HTTPException(404, "Pool not found")
+    return dealer_view(pool)
+
+
+@app.post("/api/offers", response_model=Offer)
+def offers_add(body: OfferInput) -> Offer:
+    if not any(p.id == body.poolId for p in store.list_pools()):
+        raise HTTPException(404, "Unknown pool")
+    return store.add_offer(body)
+
+
+class AgentIn(BaseModel):
+    messages: list[ChatMsg] = Field(min_length=1, max_length=40)
+
+
+@app.post("/api/agent", response_model=AgentReply)
+async def agent_chat(body: AgentIn) -> AgentReply:
+    for m in body.messages:
+        if len(m.text) > 2000:
+            raise HTTPException(413, "Message too long")
+    try:
+        return await agent_respond(body.messages)
+    except Exception as e:  # noqa: BLE001
+        raise _ai_error(e) from e
+
+
+# ---- Catalogue & fair price (no upload, no model calls) ------------------------------------------
+
+
+@app.get("/api/catalog")
+def catalog() -> dict:
+    return {
+        "cars": [{"key": c.key, "brand": c.brand, "model": c.model, "variant": c.variant, "fuel": c.fuel, "segment": c.segment, "exShowroom": c.ex_showroom, "art": c.art} for c in CARS],
+        "cities": list(CITIES),
+        "languages": voice_mod.LANGUAGES,
+    }
+
+
+@app.get("/api/fairprice", response_model=FairPrice)
+def fairprice(car: str, city: str) -> FairPrice:
+    try:
+        return estimate(car, city)
+    except KeyError as e:
+        raise HTTPException(404, f"Unknown car or city: {e}") from e
+
+
+# ---- Voice (Gemini transcription + speech, every major Indian language) ---------------------------
+
+AUDIO_TYPES = ("audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/aac")
+
+
+@app.post("/api/voice/transcribe", response_model=voice_mod.Transcript)
+async def voice_transcribe(audio: UploadFile = File(...), hint: str = Form("auto")) -> voice_mod.Transcript:
+    mime = (audio.content_type or "").split(";")[0]
+    if mime not in AUDIO_TYPES:
+        raise HTTPException(415, f"Unsupported audio type {audio.content_type}")
+    data = await audio.read()
+    if len(data) > 4 * 1024 * 1024:
+        raise HTTPException(413, "Recording is too long (max ~60 s).")
+    if len(data) < 1200:
+        return voice_mod.Transcript(transcript="", language=hint if hint != "auto" else "en")
+    try:
+        return await voice_mod.transcribe(data, mime, hint)
+    except Exception as e:  # noqa: BLE001
+        raise _ai_error(e) from e
+
+
+class TtsIn(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+    language: str = "en"
+
+
+@app.post("/api/tts")
+async def tts(body: TtsIn) -> Response:
+    wav = await voice_mod.speak(body.text, body.language)
+    if wav is None:
+        return Response(status_code=204)  # browser falls back to its own voice
+    return Response(content=wav, media_type="audio/wav")
+
+
+# ---- Google Pay (TEST environment) -------------------------------------------------------------
+
+BLOCK_AMOUNT = 10000
+
+
+class GooglePayIn(BaseModel):
+    draft: WantDraft
+    buyerName: str = Field(min_length=1, max_length=60)
+    amount: int
+    paymentData: dict  # Google Pay PaymentData (TEST token)
+
+
+@app.post("/api/payments/googlepay")
+def googlepay(body: GooglePayIn) -> dict:
+    """Records the refundable ₹10,000 commitment made through Google Pay (TEST environment).
+    Production: forward paymentMethodData.tokenizationData.token to the PSP (e.g. Razorpay/Stripe)
+    as an authorisation hold, or use UPI Reserve Pay, and capture only when the buyer accepts a deal."""
+    if body.amount != BLOCK_AMOUNT:
+        raise HTTPException(400, "The commitment block is always ₹10,000")
+    pm = body.paymentData.get("paymentMethodData") or {}
+    token = (pm.get("tokenizationData") or {}).get("token")
+    if not token:
+        raise HTTPException(400, "Google Pay did not return a payment token")
+    want = store.add_want(body.draft, body.buyerName, True)
+    block = store.add_block({
+        "wantId": want.id, "amount": BLOCK_AMOUNT, "currency": "INR", "method": "google_pay", "environment": "TEST",
+        "cardNetwork": (pm.get("info") or {}).get("cardNetwork"), "cardDetails": (pm.get("info") or {}).get("cardDetails"),
+        "status": "authorized_test",
+    })
+    return {"ok": True, "want": want.model_dump(), "block": block}
+
+
+@app.get("/api/dealer/pools", response_model=list[DealerView])
+def dealer_pools() -> list[DealerView]:
+    return [dealer_view(p) for p in store.list_pools()]
+
+
+@app.post("/api/demo/reset")
+def demo_reset() -> dict:
+    if os.environ.get("K_SERVICE"):  # running on Cloud Run
+        raise HTTPException(403, "Disabled in production")
+    store.reset()
+    return {"ok": True}
+
+
+# ---- Toli Desk: collective buying of any goods ---------------------------------------------------
+
+
+class DeskToolIn(BaseModel):
+    args: dict = Field(default_factory=dict)
+
+
+class DeskAgentIn(BaseModel):
+    buyer: str = "annapoorna"
+    messages: list[desk_agent.DeskMsg]
+
+
+class DecideIn(BaseModel):
+    approve: bool
+    by: str = "buyer"
+
+
+@app.get("/api/desk")
+def desk_state() -> dict:
+    return desk.snapshot()
+
+
+@app.post("/api/desk/tools/{name}")
+def desk_tool(name: str, body: DeskToolIn) -> dict:
+    """Run one desk tool directly (the console's manual buttons, and tests). Same rules as the agent."""
+    if name not in desk.TOOLS:
+        raise HTTPException(404, "Unknown tool")
+    result, summary, ok = desk.run(name, body.args, actor="console")
+    return {"ok": ok, "summary": summary, "result": result}
+
+
+@app.post("/api/desk/approvals/{approval_id}")
+def desk_decide(approval_id: str, body: DecideIn) -> dict:
+    """The human approval button. Not exposed to the model."""
+    try:
+        return desk.decide_approval(approval_id, body.approve, body.by)
+    except desk.ToolError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.post("/api/desk/agent", response_model=desk_agent.DeskReply)
+async def desk_chat(body: DeskAgentIn) -> desk_agent.DeskReply:
+    try:
+        return await desk_agent.respond(body.messages, body.buyer)
+    except Exception as e:  # noqa: BLE001
+        raise _ai_error(e) from e
+
+
+@app.post("/api/desk/proof")
+async def desk_proof(order_id: str = Form(...), photo: UploadFile = File(...), observed_qty: float = Form(0), vin: str = Form(""), odometer_km: float = Form(-1)) -> dict:
+    """Vision Proof from a photo: Gemini describes it, then code runs verify_delivery."""
+    from .desk import proof as proof_mod
+
+    order = desk.snapshot_order(order_id)
+    if not order:
+        raise HTTPException(404, "No such order")
+    if photo.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(415, "Send a JPEG, PNG or WebP photo")
+    data = await photo.read()
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Photo too large")
+    try:
+        reading, source = await proof_mod.read_photo(data, photo.content_type, order["goodName"])
+    except Exception as e:  # noqa: BLE001
+        raise _ai_error(e) from e
+    grade = reading.grade if reading.grade != "unclear" else ""
+    args = {"order_id": order_id, "observed_qty": observed_qty or order["qty"], "grade": grade,
+            "vin": vin or (reading.vin or ""), "odometer_km": odometer_km if odometer_km >= 0 else (reading.odometer_km if reading.odometer_km is not None else -1),
+            "notes": reading.what + (" Defects: " + ", ".join(reading.defects) if reading.defects else "")}
+    result, summary, ok = desk.run("verify_delivery", args, actor="vision")
+    from .desk import photos
+
+    uri = await asyncio.to_thread(photos.save, order_id, data, photo.content_type)
+    if uri:
+        desk.attach_photo(order_id, uri)
+    return {"ok": ok, "summary": summary, "reading": reading.model_dump(), "source": source, "result": result, "photo": uri}
+
+
+@app.post("/api/desk/reset")
+def desk_reset() -> dict:
+    if os.environ.get("K_SERVICE"):
+        raise HTTPException(403, "Disabled in production")
+    desk.reset()
+    return {"ok": True}
+
+
+# ---- Web app (built PWA) -----------------------------------------------------------------------
+
+if os.path.isdir(config.STATIC_DIR):
+    app.mount("/assets", StaticFiles(directory=os.path.join(config.STATIC_DIR, "assets")), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        candidate = os.path.join(config.STATIC_DIR, path)
+        if path and os.path.isfile(candidate):
+            return FileResponse(candidate)
+        return FileResponse(os.path.join(config.STATIC_DIR, "index.html"))
