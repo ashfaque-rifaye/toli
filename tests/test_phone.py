@@ -1,5 +1,6 @@
 """Phone line: audio path, allowlist, rupee guard, webhooks and fallbacks (no real call is placed)."""
 
+import base64
 import array
 import json
 import math
@@ -99,3 +100,37 @@ def test_webhooks_need_the_key(monkeypatch):
 def test_metrics_endpoint():
     m = client.get("/api/metrics").json()
     assert m["measured"] and "voiceTurnMs" in m and "toolMs" in m
+
+
+# ---- Twilio voice --------------------------------------------------------------------------------------------
+def test_ulaw_round_trip_and_silence():
+    import array
+    import math
+    pcm = array.array("h", [int(8000 * math.sin(i / 5)) for i in range(160)]).tobytes()
+    u = phone.pcm_to_ulaw(pcm)
+    assert len(u) == 160
+    back = array.array("h")
+    back.frombytes(phone.ulaw_to_pcm(u))
+    orig = array.array("h")
+    orig.frombytes(pcm)
+    assert max(abs(a - b) for a, b in zip(orig, back)) < 400  # mu-law step at 8000 is ~256
+    assert phone.ULAW_ENC[0] == 0xFF and phone.ULAW_DEC[0xFF] == 0
+
+
+def test_twilio_framing_and_order(monkeypatch):
+    monkeypatch.setenv("TWILIO_ACCOUNT_SID", "ACx")
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", "t")
+    monkeypatch.setenv("TWILIO_VOICE_FROM", "+19787888433")
+    assert "twilio" in phone.providers_in_order()
+    assert phone.providers_in_order(first="twilio")[0] == "twilio"
+    fr = phone.Framing("twilio")
+    kind, val = fr.parse(json.dumps({"event": "start", "streamSid": "MZ1", "start": {"streamSid": "MZ1", "callSid": "CA1",
+                                     "customParameters": {"call": "call-9", "key": "k"}}}))
+    assert kind == "start" and val["call"] == "call-9" and fr.custom["key"] == "k"
+    kind, pcm = fr.parse(json.dumps({"event": "media", "media": {"payload": base64.b64encode(b"\xff" * 160).decode()}}))
+    assert kind == "media" and len(pcm) == 320
+    out = json.loads(fr.media(b"\x00\x00" * 160))
+    assert out["streamSid"] == "MZ1" and len(base64.b64decode(out["media"]["payload"])) == 160
+    assert json.loads(fr.clear()) == {"event": "clear", "streamSid": "MZ1"}
+    xml = phone.twilio_answer_xml("https://toli.example", "call-9")
+    assert "wss://toli.example/api/phone/twilio/stream" in xml and 'value="call-9"' in xml and "<Connect>" in xml

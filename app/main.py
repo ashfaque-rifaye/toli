@@ -467,6 +467,7 @@ class PhoneCallBody(BaseModel):
     pool_id: str
     seller_id: str
     phone: int = 0
+    provider: str = ""  # plivo | twilio | exotel; empty = the default order
 
 
 @app.post("/api/phone/call")
@@ -474,7 +475,8 @@ def phone_call(body: PhoneCallBody, request: Request) -> dict:
     from . import phone
 
     try:
-        return phone.place_call(body.pool_id, body.seller_id, _base(request), body.phone)
+        prov = body.provider if body.provider in phone.PROVIDERS else ""
+        return phone.place_call(body.pool_id, body.seller_id, _base(request), body.phone, provider=prov)
     except phone.PhoneError as e:
         raise HTTPException(e.code, str(e)) from e
     except desk.ToolError as e:
@@ -603,6 +605,34 @@ async def plivo_hangup(request: Request, key: str = "", call: str = "") -> dict:
     status_text = str(form.get("CallStatus") or form.get("HangupCause") or "")
     await asyncio.to_thread(phone.call_ended, call, status_text, _base(request))
     return {"ok": True}
+
+
+@app.post("/api/phone/twilio/answer")
+async def twilio_answer(request: Request, key: str = "", call: str = "") -> Response:
+    from . import phone
+
+    if not phone.key_ok(key):
+        raise HTTPException(403)
+    phone.mark_ringing(call)
+    return Response(phone.twilio_answer_xml(_base(request), call), media_type="text/xml")
+
+
+@app.post("/api/phone/twilio/status")
+async def twilio_status(request: Request, key: str = "", call: str = "") -> dict:
+    from . import phone
+
+    if not phone.key_ok(key):
+        raise HTTPException(403)
+    form = await request.form()
+    await asyncio.to_thread(phone.call_ended, call, str(form.get("CallStatus") or ""), _base(request))
+    return {"ok": True}
+
+
+@app.websocket("/api/phone/twilio/stream")
+async def twilio_stream(ws: WebSocket) -> None:
+    from . import phone
+
+    await phone.stream(ws, "twilio")  # key checked from the start frame's custom parameters
 
 
 @app.post("/api/phone/exotel/status")

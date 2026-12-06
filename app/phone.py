@@ -1,4 +1,4 @@
-"""Real phone calls to sellers: Plivo or Exotel into Gemini Live, with code holding every number.
+"""Real phone calls to sellers: Plivo, Twilio or Exotel into Gemini Live, with code holding every number.
 
     Toli ──REST──▶ Plivo / Exotel ──rings──▶ the seller's phone
     seller voice ──8 kHz PCM over WebSocket──▶ noise filter ──16 kHz──▶ Gemini Live (Tanglish, tools)
@@ -11,7 +11,9 @@ What the judges asked for, and where it is:
                              Live's activity detection set to low sensitivity; the line's noise level is logged.
   * measured latency         each turn: the caller's last loud frame -> the first audio byte back from Gemini.
                              Stored per call (p50/p95) in Firestore desk_calls and served at /api/metrics.
-  * fallbacks                provider fails -> the other provider; no answer or busy -> the next allowlisted
+  * Twilio                   the founder's Twilio number (trial: rings verified phones only) via <Connect><Stream>;
+                             its 8 kHz mu-law is converted to/from the same PCM. Keys shared with WhatsApp.
+  * fallbacks                provider fails -> the next provider; no answer or busy -> the next allowlisted
                              phone and the next seller; Live drops -> resume the session ("one moment");
                              the seller talks over Toli -> its audio is cut at once.
   * human approval           a price outside the buyer's rules still goes to request_approval; Toli says so.
@@ -77,8 +79,14 @@ def _cfg() -> dict[str, str]:
             d = {k: str(v).strip() for k, v in json.loads(raw).items()}
         except ValueError:
             d = {}
+    try:  # the Twilio account is shared with WhatsApp (toli-whatsapp secret)
+        tw = json.loads(os.environ.get("TOLI_WHATSAPP", "") or "{}")
+        d.update({k: str(v).strip() for k, v in tw.items() if k.startswith("TWILIO_") and k not in d})
+    except ValueError:
+        pass
     for k in ("API_KEY_EXOTEL", "API_TOKEN_PASSWORD", "EXOTEL_SID", "EXOTEL_HOST", "EXOTEL_FROM", "EXOTEL_APP_ID",
-              "PLIVO_AUTH_ID", "PLIVO_AUTH_TOKEN", "PLIVO_FROM", "PLIVO_APP_ID", "TELEPHONY_PROVIDER", "CALL_ONLY_TO", "PHONE_SALT"):
+              "PLIVO_AUTH_ID", "PLIVO_AUTH_TOKEN", "PLIVO_FROM", "PLIVO_APP_ID", "TELEPHONY_PROVIDER", "CALL_ONLY_TO", "PHONE_SALT",
+              "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VOICE_FROM"):
         if os.environ.get(k):
             d[k] = os.environ[k].strip()
     return d
@@ -92,12 +100,20 @@ def _plivo_ok(c: dict) -> bool:
     return all(c.get(k) for k in ("PLIVO_AUTH_ID", "PLIVO_AUTH_TOKEN", "PLIVO_FROM"))
 
 
-def providers_in_order(c: dict | None = None) -> list[str]:
-    """Preferred provider first, then the other as the fallback; only configured ones."""
+def _twilio_ok(c: dict) -> bool:
+    return all(c.get(k) for k in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_VOICE_FROM"))
+
+
+PROVIDERS = ("plivo", "twilio", "exotel")
+_OK = {"plivo": _plivo_ok, "twilio": _twilio_ok, "exotel": _exotel_ok}
+
+
+def providers_in_order(c: dict | None = None, first: str = "") -> list[str]:
+    """Preferred provider first, then the others as fallbacks; only configured ones."""
     c = c if c is not None else _cfg()
-    want = c.get("TELEPHONY_PROVIDER", "plivo")
-    order = [want, "exotel" if want == "plivo" else "plivo"]
-    return [p for p in order if (p == "plivo" and _plivo_ok(c)) or (p == "exotel" and _exotel_ok(c))]
+    want = first or c.get("TELEPHONY_PROVIDER", "plivo")
+    order = [want] + [p for p in PROVIDERS if p != want]
+    return [p for p in order if p in _OK and _OK[p](c)]
 
 
 def normalise(raw: str) -> str | None:
@@ -130,7 +146,7 @@ def key_ok(given: str | None) -> bool:
 
 def status() -> dict:
     c = _cfg()
-    return {"providers": providers_in_order(c), "plivo": _plivo_ok(c), "exotel": _exotel_ok(c),
+    return {"providers": providers_in_order(c), "plivo": _plivo_ok(c), "twilio": _twilio_ok(c), "exotel": _exotel_ok(c),
             "phones": [masked(n) for n in allowlist(c)], "liveModels": LIVE_MODELS, "maxSeconds": CALL_MAX_S}
 
 
@@ -275,6 +291,23 @@ def _dial_plivo(c: dict, to: str, base: str, call_id: str) -> str:
     return str(d["request_uuid"])
 
 
+def _dial_twilio(c: dict, to: str, base: str, call_id: str) -> str:
+    k = webhook_key(c)
+    form = urllib.parse.urlencode([
+        ("To", to), ("From", c["TWILIO_VOICE_FROM"]),
+        ("Url", f"{base}/api/phone/twilio/answer?key={k}&call={call_id}"), ("Method", "POST"),
+        ("StatusCallback", f"{base}/api/phone/twilio/status?key={k}&call={call_id}"), ("StatusCallbackMethod", "POST"),
+        ("StatusCallbackEvent", "completed"), ("Timeout", "30"), ("TimeLimit", str(CALL_MAX_S + 30))]).encode()
+    d = _http(f"https://api.twilio.com/2010-04-01/Accounts/{c['TWILIO_ACCOUNT_SID']}/Calls.json", form,
+              {"Authorization": _basic(c["TWILIO_ACCOUNT_SID"], c["TWILIO_AUTH_TOKEN"]), "Content-Type": "application/x-www-form-urlencoded"})
+    if not d.get("sid"):
+        raise RuntimeError(d.get("message") or "no call sid")
+    return str(d["sid"])
+
+
+_DIAL = {"plivo": "_dial_plivo", "twilio": "_dial_twilio", "exotel": "_dial_exotel"}
+
+
 def _dial_exotel(c: dict, to: str, base: str, call_id: str) -> str:
     host = c.get("EXOTEL_HOST") or "api.exotel.com"
     form = urllib.parse.urlencode({
@@ -304,12 +337,13 @@ def _sellers_for(pool_id: str) -> list[str]:
     return [s.id for s in SELLERS if good.key in s.goods]
 
 
-def place_call(pool_id: str, seller_id: str, base: str, phone: int = 0, tried: list | None = None, parent: str = "") -> dict:
+def place_call(pool_id: str, seller_id: str, base: str, phone: int = 0, tried: list | None = None, parent: str = "",
+               provider: str = "") -> dict:
     """Ring an allowlisted demo phone, played by the seller. Provider fallback is automatic."""
     c = _cfg()
-    order = providers_in_order(c)
+    order = providers_in_order(c, provider)
     if not order:
-        raise PhoneError("The phone line is off: no Plivo or Exotel keys are configured.", 503)
+        raise PhoneError("The phone line is off: no Plivo, Twilio or Exotel keys are configured.", 503)
     phones = allowlist(c)
     if not phones:
         raise PhoneError("No demo phone is allowlisted (CALL_ONLY_TO).", 503)
@@ -325,7 +359,7 @@ def place_call(pool_id: str, seller_id: str, base: str, phone: int = 0, tried: l
     for i, prov in enumerate(order):
         try:
             t0 = time.perf_counter()
-            sid = (_dial_plivo if prov == "plivo" else _dial_exotel)(c, to, base, call["id"])
+            sid = globals()[_DIAL[prov]](c, to, base, call["id"])
             call.update(provider=prov, providerCallId=sid, dialMs=round((time.perf_counter() - t0) * 1000, 1))
             _event(call, "dialing", provider=prov, ms=call["dialMs"])
             if i:
@@ -337,7 +371,7 @@ def place_call(pool_id: str, seller_id: str, base: str, phone: int = 0, tried: l
             _event(call, "provider_failed", provider=prov, error=str(e)[:200])
     call["status"] = "failed"
     _save(call)
-    raise PhoneError(f"Neither phone provider could place the call ({str(last)[:160]})", 502)
+    raise PhoneError(f"No phone provider could place the call ({str(last)[:160]})", 502)
 
 
 TERMINAL_NO_TALK = {"no-answer", "busy", "failed", "timeout", "cancel", "canceled", "NO_ANSWER", "BUSY", "FAILED"}
@@ -362,7 +396,8 @@ def call_ended(call_id: str, status_text: str, base: str) -> dict | None:
             call["fallbacks"].append({"kind": "no_answer", "at": _now(), "detail": f"{call['sellerName']} didn't answer; calling the next seller"})
             _save(call)
             try:
-                nxt = place_call(call["pool"], others[0], base, phone=call.get("phoneIndex", 0) + 1, tried=call.get("tried"), parent=call_id)
+                nxt = place_call(call["pool"], others[0], base, phone=call.get("phoneIndex", 0) + 1, tried=call.get("tried"),
+                                 parent=call_id, provider=call.get("provider", ""))
                 call["next"] = nxt["id"]
             except Exception as e:  # noqa: BLE001
                 _event(call, "next_failed", error=str(e)[:160])
@@ -405,21 +440,54 @@ TOOLS = [types.Tool(function_declarations=[
 ])]
 
 
+def _ulaw_tables() -> tuple[list[int], bytes]:
+    dec = []
+    for u in range(256):
+        u = ~u & 0xFF
+        e, m = (u >> 4) & 7, u & 0x0F
+        x = (((m << 3) + 0x84) << e) - 0x84
+        dec.append(-x if u & 0x80 else x)
+    enc = bytearray(65536)
+    for i in range(65536):
+        s = i - 65536 if i >= 32768 else i
+        sign = 0x80 if s < 0 else 0
+        s = min(-s if s < 0 else s, 32635) + 0x84
+        e = max(s.bit_length() - 8, 0)
+        enc[i] = ~(sign | (e << 4) | ((s >> (e + 3)) & 0x0F)) & 0xFF
+    return dec, bytes(enc)
+
+
+ULAW_DEC, ULAW_ENC = _ulaw_tables()
+
+
+def ulaw_to_pcm(b: bytes) -> bytes:
+    return array.array("h", [ULAW_DEC[x] for x in b]).tobytes()
+
+
+def pcm_to_ulaw(pcm: bytes) -> bytes:
+    a = array.array("h")
+    a.frombytes(pcm[: len(pcm) // 2 * 2])
+    return bytes(ULAW_ENC[x & 0xFFFF] for x in a)
+
+
 class Framing:
     def __init__(self, provider: str) -> None:
         self.provider = provider
         self.stream_id = ""
+        self.custom: dict = {}
 
     def parse(self, raw: str) -> tuple[str, Any]:
         m = json.loads(raw)
         ev = m.get("event")
         if ev == "start":
             st = m.get("start") or {}
-            self.stream_id = m.get("stream_sid") or st.get("streamId") or m.get("streamId") or ""
-            custom = st.get("custom_parameters") or {}
-            return "start", {"providerCallId": st.get("call_sid") or st.get("callId"), "call": custom.get("CustomField") or custom.get("call")}
+            self.stream_id = m.get("stream_sid") or m.get("streamSid") or st.get("streamSid") or st.get("streamId") or m.get("streamId") or ""
+            custom = self.custom = st.get("custom_parameters") or st.get("customParameters") or {}
+            return "start", {"providerCallId": st.get("call_sid") or st.get("callSid") or st.get("callId"),
+                             "call": custom.get("CustomField") or custom.get("call")}
         if ev == "media" and (m.get("media") or {}).get("payload"):
-            return "media", base64.b64decode(m["media"]["payload"])
+            raw_audio = base64.b64decode(m["media"]["payload"])
+            return "media", ulaw_to_pcm(raw_audio) if self.provider == "twilio" else raw_audio
         if ev == "stop":
             return "stop", None
         return "other", None
@@ -427,9 +495,13 @@ class Framing:
     def media(self, pcm: bytes) -> str:
         if self.provider == "plivo":
             return json.dumps({"event": "playAudio", "media": {"contentType": "audio/x-l16", "sampleRate": RATE, "payload": base64.b64encode(pcm).decode()}})
+        if self.provider == "twilio":
+            return json.dumps({"event": "media", "streamSid": self.stream_id, "media": {"payload": base64.b64encode(pcm_to_ulaw(pcm)).decode()}})
         return json.dumps({"event": "media", "stream_sid": self.stream_id, "media": {"payload": base64.b64encode(pcm).decode()}})
 
     def clear(self) -> str:
+        if self.provider == "twilio":
+            return json.dumps({"event": "clear", "streamSid": self.stream_id})
         return json.dumps({"event": "clearAudio"}) if self.provider == "plivo" else json.dumps({"event": "clear", "stream_sid": self.stream_id})
 
 
@@ -449,6 +521,9 @@ async def stream(ws: WebSocket, provider: str) -> None:
                 break
     except Exception:  # noqa: BLE001
         await ws.close()
+        return
+    if provider == "twilio" and not key_ok(fr.custom.get("key")):
+        await ws.close(code=4403)  # Twilio stream URLs carry no query string: the key rides as a <Parameter>
         return
     call = get_call(call_id) if call_id else None
     if not call or call.get("status") not in ("dialing", "ringing"):
@@ -653,6 +728,15 @@ def plivo_answer_xml(base: str, call_id: str) -> str:
     url = url.replace("&", "&amp;")
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
             f'<Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-l16;rate=8000">{url}</Stream></Response>')
+
+
+def twilio_answer_xml(base: str, call_id: str) -> str:
+    from xml.sax.saxutils import quoteattr
+
+    url = f"{base.replace('https://', 'wss://').replace('http://', 'ws://')}/api/phone/twilio/stream"
+    return ('<?xml version="1.0" encoding="UTF-8"?><Response><Connect>'
+            f'<Stream url={quoteattr(url)}><Parameter name="call" value={quoteattr(call_id)}/>'
+            f'<Parameter name="key" value={quoteattr(webhook_key())}/></Stream></Connect></Response>')
 
 
 def mark_ringing(call_id: str) -> None:
