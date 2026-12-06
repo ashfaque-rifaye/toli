@@ -2,13 +2,14 @@
 import { useFlowNav } from "../flow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ai, desk, rs, type MarketCheck, unitRs, units, type PhoneCall, type PhoneStatus, type Pool, type Quote } from "../../desk/api";
-import { listen, speak, sttSupported } from "../../voice";
+import { desk, rs, unitRs, units, type PhoneCall, type PhoneStatus, type Pool, type PoolOrder, type Quote } from "../../desk/api";
+import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
+import { placeLabel, usePlace } from "../locate";
 import {
   approvalOf, currentPool, firstQuote, goodOf, latestQuotes, ME, myPools, orderOf, PERSON, sellerOf, sleep, stage, useFg,
 } from "../store";
 import GooglePayButton from "../../components/GooglePay";
-import { AiTag, Orb, photoFor, readProfile, Sparkle, greeting, firstName, useProfile } from "../kit";
+import { Orb, photoFor, readProfile, Sparkle, greeting, firstName, useProfile } from "../kit";
 import { Avs, Bar, Bubble, Chip, Field, Grid, Head, Ic, ph, Screen, Stat, Steps, Wave } from "../ui";
 
 const GOOD_PHOTO: Record<string, string> = { onion: "onion", tomato: "tomato6", oil: "spice", rice: "veg", purifier: "apartment", suv: "dealer" };
@@ -43,7 +44,7 @@ export function Home() {
   const p = currentPool(state);
   const st = stage(state, p);
   const a = approvalOf(state, p);
-  const pools = (state?.pools ?? []).filter((x) => x.good !== "suv");
+  const pools = (state?.pools ?? []).filter((x) => (ME === "techpark") === (x.good === "suv"));
   const settled = (state?.orders ?? []).filter((o) => o.buyers[ME] !== undefined && (o.status === "settled" || o.payment?.status === "released"));
   const saved = settled.reduce((s, o) => s + ((goodOf(state, o.good)?.listPrice ?? o.price) - o.price) * (o.buyers[ME] ?? 0), 0);
   const [prof, setProf] = useProfile();
@@ -52,9 +53,11 @@ export function Home() {
   const [day, setDay] = useState(today());
   const days = Array.from({ length: 5 }, (_, i) => new Date(Date.now() + i * 864e5).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
   const photo = prof.role === "Housing society" ? "apartment" : prof.role === "Kirana shop" ? "kirana" : "mkt3";
+  const [place, locating, relocate] = usePlace();
   return (
     <Screen ghost={name ? `${greeting()}, ${name}` : greeting()} photo={photo} gs={78} active="home"
-      tab={<><Field icon="pin" label={prof.role === "Housing society" ? "Society" : "Business"} value={biz} options={[biz, "Add another business"]} onPick={(v) => v === "Add another business" ? nav("/start/business") : setProf({ business: v })} />
+      tab={<><Field icon="pin" label={<>You are in{place && <span className="fgLoc" style={{ marginLeft: 6 }}><i />detected</span>}</>} value={locating ? "Finding you…" : placeLabel(place) || "Set location"} onClick={relocate} />
+        <Field icon="store" label={prof.role === "Housing society" ? "Society" : "Business"} value={biz} options={[biz, "Add another business"]} onPick={(v) => v === "Add another business" ? nav("/start/business") : setProf({ business: v })} />
         <Field icon="cal" label="Delivery day" value={day} options={days} onPick={setDay} />
         <Field icon="search" label="Search" value="" input={{ placeholder: "Pools, sellers, items", onSubmit: (q) => nav(`/app/pools?q=${encodeURIComponent(q)}`) }} /></>}>
       <Grid cols="1.25fr 1fr 1fr">
@@ -84,7 +87,7 @@ export function Home() {
             <p className="lbl row" style={{ margin: 0, justifyContent: "center", gap: 6 }}><Sparkle s={13} />TALK TO TOLI</p>
             <Link to="/app/need" aria-label="Talk to Toli" style={{ display: "block", width: 112, margin: "18px auto" }}><Orb size={112} /></Link>
             <p style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>{prof.buys[0] ? `“I need ${prof.buys[0].toLowerCase()} by Friday”` : "“What do you need this week?”"}</p>
-            <p className="mt" style={{ fontSize: 13, margin: "6px 0 0" }}>Tamil, English or both. Toli does the calling.</p>
+            <p className="mt" style={{ fontSize: 13, margin: "6px 0 0" }}>{prof.langs.slice(0, 2).join(", ") || "Any Indian language"}, or a mix. Toli talks back and does the calling.</p>
           </div>
           <div className="card" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
             <Stat v={saved > 0 ? rs(Math.round(saved)) : "—"} l={saved > 0 ? "Saved with Toli" : "Savings show after a delivery"} cls={saved > 0 ? "ok" : ""} />
@@ -119,111 +122,154 @@ export function Home() {
   );
 }
 
-// ================================================================ B2 New need by voice
-const SAMPLE = "Anna, Friday-kulla 200 kilo vengayam venum, nalla periya size, kilo 30 rupees-ku mela venam.";
+// ================================================================ B2 New need by voice: a real back-and-forth with Toli
+const SAMPLES: Record<string, string> = {
+  ta: "Anna, Friday-kulla 200 kilo vengayam venum, nalla periya size, kilo 30 rupees-ku mela venam.",
+  hi: "Bhaiya, Friday tak 200 kilo pyaaz chahiye, bada size, 31 rupaye kilo se upar nahi.",
+  en: "I need 200 kg of big onions by Friday, not more than ₹31 a kilo.",
+};
+const LANG_CODE: Record<string, string> = { Hindi: "hi-IN", Tamil: "ta-IN", English: "en-IN", Telugu: "te-IN", Malayalam: "ml-IN", Kannada: "kn-IN", Marathi: "mr-IN", Bengali: "bn-IN" };
+export const myLang = () => LANG_CODE[readProfile().langs[0]] ?? "en-IN";
+const WINDOWS = ["before 6 am", "6 to 9 am", "9 am to 12 noon", "2 to 5 pm", "after 6 pm"];
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const dayLabel = (iso?: string) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : "");
+
+/** Delivery day, time window and drop point for my share of the pool. Sellers are asked for exactly this. */
+function DeliveryPicker({ pool }: { pool: Pool }) {
+  const { tool, say } = useFg();
+  const [place] = usePlace();
+  const mineD = pool.delivery?.[ME];
+  const [busy, setBusy] = useState(false);
+  const [to, setTo] = useState(mineD?.to || readProfile().deliverTo || placeLabel(place));
+  const days = Array.from({ length: 7 }, (_, i) => isoDay(new Date(Date.now() + (i + 1) * 864e5)));
+  async function set(args: Record<string, string>) {
+    setBusy(true);
+    try { const r = await tool("set_delivery", { pool_id: pool.id, buyer_id: ME, ...args }); if (!r.ok) say(r.summary); } finally { setBusy(false); }
+  }
+  const win = mineD?.window || "";
+  return (
+    <div className="fgDeliv" data-mark="delivery">
+      <p className="lbl row" style={{ gap: 6, margin: "16px 0 8px" }}><Ic n="cal" s={13} />DELIVERY DAY</p>
+      <div className="row fgChips" role="radiogroup" aria-label="Delivery day">
+        {days.map((d) => <button key={d} role="radio" aria-checked={pool.neededBy === d} disabled={busy} className={`chip${pool.neededBy === d ? " on" : ""}`} data-mark={`day-${d}`} onClick={() => set({ needed_by: d })}>{dayLabel(d)}</button>)}
+      </div>
+      <p className="lbl row" style={{ gap: 6, margin: "14px 0 8px" }}><Ic n="clock" s={13} />TIME WINDOW</p>
+      <div className="row fgChips" role="radiogroup" aria-label="Time window">
+        {WINDOWS.map((w) => <button key={w} role="radio" aria-checked={win === w} disabled={busy} className={`chip${win === w ? " on" : ""}`} data-mark={`win-${w}`} onClick={() => set({ window: w })}>{w}</button>)}
+      </div>
+      <p className="lbl row" style={{ gap: 6, margin: "14px 0 8px" }}><Ic n="pin" s={13} />DROP POINT {place && <span className="fgLoc"><i />{place.area} detected</span>}</p>
+      <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); set({ to }); }}>
+        <input value={to} onChange={(e) => setTo(e.target.value)} aria-label="Drop point" style={{ flex: 1 }} />
+        <button className="btn2" disabled={busy || !to.trim()}>Save</button>
+      </form>
+      <p className="fgNote" style={{ margin: "10px 0 0" }}>Toli tells every seller: <b>{dayLabel(pool.neededBy)}{win ? `, ${win}` : ""}</b>, to {mineD?.to || to}. The truck route is planned around these windows.</p>
+    </div>
+  );
+}
+
+type Turn = { role: "user" | "model"; text: string; steps?: { tool: string; summary: string; ok: boolean }[] };
 export function Need() {
   const { state, refresh } = useFg();
   const nav = useFlowNav();
+  const [prof] = useProfile();
+  const [place] = usePlace();
+  const lang = myLang();
+  const short = lang.slice(0, 2);
   const [text, setText] = useState("");
   const [heard, setHeard] = useState("");
   const [rec, setRec] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<{ text: string; steps: { tool: string; summary: string; ok: boolean }[]; poolId?: string } | null>(null);
+  const [talking, setTalking] = useState(false);
+  const [voiceOn, setVoiceOn] = useState(() => localStorage.getItem("toli-speak") !== "0");
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [poolId, setPoolId] = useState<string | undefined>();
   const [err, setErr] = useState<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
-  useEffect(() => () => stop.current?.(), []);
-  const [mkt, setMkt] = useState<MarketCheck | null>(null);
-  const [mktBusy, setMktBusy] = useState(false);
-  const [mktErr, setMktErr] = useState("");
+  const thread = useRef<HTMLDivElement>(null);
+  useEffect(() => () => { stop.current?.(); stopSpeaking(); }, []);
+  useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [turns, busy]);
 
-  const p = currentPool(state, reply?.poolId) ?? currentPool(state);
-  const joined = reply?.steps.some((s) => s.tool === "find_or_create_pool" && s.ok);
+  const p = currentPool(state, poolId) ?? (turns.length ? currentPool(state) : undefined);
+  const joined = !!poolId || turns.some((t) => t.steps?.some((s) => s.tool === "find_or_create_pool" && s.ok));
   const mine = p?.buyers[ME];
 
   function mic() {
     if (rec) { stop.current?.(); setRec(false); return; }
     if (!sttSupported()) { setErr("This browser can’t listen. Type it, or try the example."); return; }
+    stopSpeaking(); setTalking(false);
     setErr(null); setRec(true); setHeard("");
-    stop.current = listen("ta-IN", (t, final) => { setHeard(t); if (final) setText(t); }, () => setRec(false));
+    stop.current = listen(lang, (t, final) => { setHeard(t); if (final && t) send(t); }, () => setRec(false));
   }
 
   async function send(said: string) {
     if (!said.trim()) return;
-    setBusy(true); setErr(null); setText(said); setHeard(said);
+    const next: Turn[] = [...turns, { role: "user", text: said.trim() }];
+    setTurns(next); setBusy(true); setErr(null); setText(""); setHeard("");
     try {
-      const r = await desk.chat(ME, [{ role: "user", text: said }], readProfile());
-      // Show the pool this message actually joined, not whichever of the buyer's pools comes first.
+      const r = await desk.chat(ME, next.map((t) => ({ role: t.role, text: t.text })), { ...readProfile(), area: readProfile().area || placeLabel(place) });
       const joinedPool = [...r.cards].reverse().find((c) => c.kind === "desk_find_or_create_pool")?.data?.pool?.id as string | undefined;
-      setReply({ text: r.text, steps: r.steps.map((s) => ({ tool: s.tool, summary: s.summary, ok: s.ok })), poolId: joinedPool });
+      if (joinedPool) setPoolId(joinedPool);
+      setTurns([...next, { role: "model", text: r.text, steps: r.steps.map((s) => ({ tool: s.tool, summary: s.summary, ok: s.ok })) }]);
       await refresh();
+      if (voiceOn) { setTalking(true); speak(r.text, lang).finally(() => setTalking(false)); }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
   const g = p ? goodOf(state, p.good) : undefined;
-  // The buyer's own price limit from sign-up, matched by item name ("tomato" → Tomato (hybrid)).
-  const myCap = p ? Object.entries(readProfile().caps).find(([item]) => p.goodName.toLowerCase().includes(item.split(" ").pop() ?? item))?.[1] : undefined;
+  const myCap = p ? Object.entries(prof.caps).find(([item]) => p.goodName.toLowerCase().includes(item.split(" ").pop() ?? item))?.[1] : undefined;
   const rows: [Parameters<typeof Ic>[0]["n"], string, string][] = p && joined ? [
-    ["basket", "Item", `${p.goodName}`], ["scale", "Your quantity", kg(mine ?? 0, p.unit)], ["eye", "Grade", "A · firm, no sprouting"],
-    ["cal", "Deliver by", new Date(p.neededBy).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }) + (p.delivery?.[ME]?.window || readProfile().deliverWhen ? `, ${p.delivery?.[ME]?.window || readProfile().deliverWhen}` : "")],
-    ["rupee", "Highest price", myCap ? `${unitRs(myCap.price)} / ${myCap.unit} (your rule)` : CAP[p.good] ? `${unitRs(CAP[p.good])} / ${p.unit} (your rule)` : "Your rule"], ["pin", "Deliver to", p.delivery?.[ME]?.to || readProfile().deliverTo || (readProfile().business ? `${readProfile().business}${readProfile().area ? ", " + readProfile().area : ""}` : p.area)],
-    ["shield", "Toli weighs", [...readProfile().priorities, "your price limit", "grade", "your time window", "verified deliveries", "no advance"].filter((x, i, a) => a.indexOf(x) === i).slice(0, 6).join(" · ")],
+    ["basket", "Item", `${p.goodName}`], ["scale", "Your quantity", kg(mine ?? 0, p.unit)],
+    ["rupee", "Highest price", myCap ? `${unitRs(myCap.price)} / ${myCap.unit} (your rule)` : CAP[p.good] ? `${unitRs(CAP[p.good])} / ${p.unit} (your rule)` : "Your rule"],
   ] : [];
+  const lastUser = [...turns].reverse().find((t) => t.role === "user")?.text ?? "";
   return (
-    <Screen ghost="What Do You Need?" photo={photoFor(`${heard} ${text}`) ?? (p ? photoFor(p.goodName) : null) ?? "onion"} pos="center 55%" tab={<Steps active={0} />}>
+    <Screen ghost="What Do You Need?" photo={photoFor(`${lastUser} ${heard}`) ?? (p ? photoFor(p.goodName) : null) ?? "onion"} pos="center 55%" tab={<Steps active={0} />}>
       <Grid cols="1fr 1fr">
         <div className="gl" style={{ borderRadius: 30, padding: 28 }}>
-          <span className="chip"><Sparkle s={12} /> {rec ? "Listening…" : heard ? "You said" : "Say it your way"}</span>
-          <p style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.35, margin: "16px 0", minHeight: 64 }} aria-live="polite">{heard ? `“${heard}”` : <span className="mt">Tap the orb and speak, in Tamil, English or both.</span>}</p>
-          <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-            <button type="button" onClick={mic} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Start listening"} className="fgOrbBtn">
-              <Orb size={76} live={rec} />
+          <div className="row sb">
+            <span className="chip"><Sparkle s={12} /> {rec ? "Listening…" : talking ? "Toli is speaking" : busy ? "Toli is thinking…" : `Talking in ${prof.langs[0] ?? "English"}`}</span>
+            <button type="button" className="chip" aria-pressed={voiceOn} onClick={() => { const v = !voiceOn; setVoiceOn(v); localStorage.setItem("toli-speak", v ? "1" : "0"); if (!v) stopSpeaking(); }}><Ic n={voiceOn ? "wave" : "x"} s={12} />{voiceOn ? "Toli talks back" : "Text only"}</button>
+          </div>
+          <div ref={thread} className="fgScroll fgThreadNeed" aria-live="polite">
+            {!turns.length && !heard && <p className="mt" style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.35, margin: 0 }}>Tap the orb and say what you need, the way you’d say it at the market.</p>}
+            {turns.map((t, i) => <Bubble key={i} who={t.role === "user" ? (firstName(prof) || "You") : "Toli"} text={t.text} me={t.role === "user"} />)}
+            {heard && <Bubble who={firstName(prof) || "You"} text={heard} me />}
+            {busy && <span className="typing bub" aria-label="Toli is thinking"><i /><i /><i /></span>}
+          </div>
+          <div className="row" style={{ gap: 14, flexWrap: "wrap", marginTop: 16 }}>
+            <button type="button" onClick={mic} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Start listening"} className="fgOrbBtn" data-mark="orb">
+              <Orb size={76} live={rec || talking} />
             </button>
-            <Wave n={18} live={rec || busy} />
+            <Wave n={18} live={rec || busy || talking} />
           </div>
-          <label style={{ marginTop: 20 }}>
+          <form onSubmit={(e) => { e.preventDefault(); send(text); }} style={{ marginTop: 16 }}>
             <span className="lbl">OR TYPE IT</span>
-            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. 200 kilo onion by Friday, under ₹31" style={{ marginTop: 8 }} />
-          </label>
-          <div className="row" style={{ gap: 10, marginTop: 12, flexWrap: "wrap" }}>
-            <button className="btn" disabled={busy || !text.trim()} onClick={() => send(text)}>{busy ? "Toli is thinking…" : "Send to Toli"} <Ic n="arrow" s={17} /></button>
-            <button className="btn2" disabled={busy} onClick={() => send(SAMPLE)}>Try an example</button>
-          </div>
-          {err && <p className="fgErr" style={{ marginTop: 14 }}>{err}</p>}
-          <hr className="hr" style={{ margin: "20px 0" }} />
-          <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
-            <span className="rb on" style={{ width: 40, height: 40 }}><Sparkle s={18} /></span>
-            <span style={{ fontSize: 14, lineHeight: 1.5 }}><b>Price check by Toli</b> <AiTag /><br />
-              <span className="mt">{g ? `List price ${unitRs(g.listPrice)}/${g.unit}. Pools of ${kg(g.tiers?.[3]?.[0] ?? 5000, g.unit)} close near ${unitRs(g.tiers?.[3]?.[1] ?? g.listPrice)}.` : "Koyambedu onion today: about ₹34 a kilo for a single kitchen. Pools of 5 tonnes close near ₹29.35."}</span>
-            </span>
-          </div>
-          <div className="fgMkt">
-            {!mkt && <button className="btn2" disabled={mktBusy} onClick={async () => { setMktBusy(true); setMktErr(""); try { setMkt(await ai.market(p?.good ?? "onion")); } catch { setMktErr("Google Search is busy. Try again in a minute."); } finally { setMktBusy(false); } }}>
-              <Sparkle s={15} />{mktBusy ? "Searching Google…" : "Check today’s market on Google"}</button>}
-            {mktErr && <p className="fgErr" style={{ margin: "10px 0 0" }}>{mktErr}</p>}
-            {mkt && <div className="fgMktBox fgFadeIn">
-              <p className="lbl row" style={{ gap: 6, margin: 0 }}><Sparkle s={13} />{mkt.grounded ? "Grounded in Google Search" : "Indicative answer"}</p>
-              <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.55 }}>{mkt.answer}</p>
-              {mkt.sources.length > 0 && <p className="row" style={{ gap: 6, flexWrap: "wrap", margin: "10px 0 0" }}>{mkt.sources.map((x, i) => <a key={i} className="chip" href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a>)}</p>}
-            </div>}
-          </div>
-        </div>
-        <div className="card">
-          <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={18} />Toli understood</span>} right={joined ? <Chip cls="okb">Joined a pool</Chip> : <Chip>Waiting</Chip>} />
-          {reply && <Bubble who="Toli" text={reply.text} />}
-          {reply?.steps.length ? (
-            <div style={{ margin: "12px 0", display: "flex", flexDirection: "column", gap: 6 }}>
-              {reply.steps.map((s, i) => <span key={i} className="row" style={{ gap: 8, fontSize: 13 }}><Ic n={s.ok ? "check" : "x"} s={14} c={s.ok ? "var(--ok)" : "var(--bd)"} w={2.4} /><span className="mt">{s.summary}</span></span>)}
+            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }} placeholder={SAMPLES[short] ?? SAMPLES.en} style={{ marginTop: 8 }} />
+            <div className="row" style={{ gap: 10, marginTop: 12, flexWrap: "wrap" }}>
+              <button className="btn" disabled={busy || !text.trim()} data-mark="send">{busy ? "Toli is thinking…" : "Send to Toli"} <Ic n="arrow" s={17} /></button>
+              {!turns.length && <button type="button" className="btn2" disabled={busy} onClick={() => send(SAMPLES[short] ?? SAMPLES.en)}>Try an example</button>}
             </div>
-          ) : null}
+          </form>
+          {err && <p className="fgErr" style={{ marginTop: 14 }}>{err}</p>}
+          <p className="row mt" style={{ gap: 8, fontSize: 13, margin: "16px 0 0" }}><Sparkle s={14} />{g ? `Today one kitchen pays ${unitRs(g.listPrice)}/${g.unit}. Pools of ${kg(g.tiers?.[3]?.[0] ?? 5000, g.unit)} close near ${unitRs(g.tiers?.[3]?.[1] ?? g.listPrice)}.` : "Gemini listens in Hindi, Tamil, Telugu, Malayalam, English or a mix."}</p>
+        </div>
+        <div className="card" data-mark="understood">
+          <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={18} />Toli understood</span>} right={joined ? <Chip cls="okb">Order matched to a pool</Chip> : <Chip>Waiting</Chip>} />
+          {turns.filter((t) => t.steps?.length).slice(-1).map((t, i) => (
+            <div key={i} style={{ margin: "0 0 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+              {t.steps!.map((s, j) => <span key={j} className="row" style={{ gap: 8, fontSize: 13 }}><Ic n={s.ok ? "check" : "x"} s={14} c={s.ok ? "var(--ok)" : "var(--bd)"} w={2.4} /><span className="mt">{s.summary}</span></span>)}
+            </div>
+          ))}
           {rows.map(([n, l, v]) => (
-            <div key={l} className="row" style={{ padding: "12px 0", borderTop: "1px solid var(--line)" }}>
-              <span className="rb" style={{ width: 40, height: 40, background: "var(--acs)" }}><Ic n={n} s={17} /></span>
+            <div key={l} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
+              <span className="rb" style={{ width: 38, height: 38, background: "var(--acs)" }}><Ic n={n} s={16} /></span>
               <span style={{ flex: 1 }}><span className="lbl">{l}</span><br /><b style={{ fontSize: 16 }}>{v}</b></span>
             </div>
           ))}
-          {!reply && <p className="mt" style={{ margin: 0, fontSize: 14 }}>Toli turns what you say into a clean order: item, quantity, grade, day and your price limit. Then it finds a pool.</p>}
+          {p && joined && <DeliveryPicker pool={p} />}
+          {!joined && <p className="mt" style={{ margin: 0, fontSize: 14 }}>Toli turns what you say into a clean order: item, quantity, grade, day, time window, drop point and your price limit. Then it looks for other buyers who need the same thing.</p>}
           <div className="row" style={{ gap: 10, marginTop: 18 }}>
-            <button className="btn" style={{ flex: 1 }} disabled={!joined} onClick={() => nav("/app/match")}>Find a pool <Ic n="arrow" s={17} /></button>
+            <button className="btn" style={{ flex: 1 }} disabled={!joined} onClick={() => nav("/app/match")} data-mark="find">See the pool Toli found <Ic n="arrow" s={17} /></button>
           </div>
         </div>
       </Grid>
@@ -231,51 +277,118 @@ export function Need() {
   );
 }
 
-// ================================================================ B3 Pool match
+// ================================================================ B3 Pool match: how Toli found the pool
+const KIND_PHOTO: Record<string, string> = { "Biryani centre": "biryani1", "Tiffin house": "dosa", "Residents' society": "society", "Kirana shop": "kirana", Mess: "mess", "Hotel kitchen": "kitchen", "College canteen": "mess", "Wedding caterer": "biryani2", Caterer: "biryani2" };
+function OrderRow({ o, unit, mine = false }: { o: PoolOrder; unit: string; mine?: boolean }) {
+  const k = KIND_PHOTO[o.who];
+  return (
+    <div className="row fgOrder" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 13, gap: 10, ...(mine ? { background: "var(--acs)", borderRadius: 14, padding: "9px 8px" } : {}) }}>
+      {k ? <img src={ph(k)} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} /> : <span className="rb" style={{ width: 32, height: 32, background: "var(--acs)" }}><Ic n="users" s={14} /></span>}
+      <b style={{ flex: 1.5 }}>{o.who}</b><span className="mt" style={{ flex: 1.2 }}>{o.area}</span>
+      <b className="mono" style={{ flex: 0.8 }}>{kg(o.qty, unit)}</b><span className="mt" style={{ flex: 1.1 }}>{o.window || dayLabel(o.neededBy)}</span><span className="mt mono" style={{ flex: 0.5, textAlign: "right" }}>{mine ? "you" : `${o.km} km`}</span>
+    </div>
+  );
+}
+
+/** Snap-style pool map: each area with open pools glows as a heat bubble (bigger and hotter = more buyers). Tap one to see what is pooling there. */
+function PoolMap({ pools, mine, here, city }: { pools: Pool[]; mine?: Pool; here: string; city: string }) {
+  const nav = useFlowNav();
+  const areas = useMemo(() => {
+    const by = new Map<string, Pool[]>();
+    for (const x of pools) { const k = x.area || here; by.set(k, [...(by.get(k) ?? []), x]); }
+    if (!by.has(mine?.area ?? here)) by.set(mine?.area ?? here, []);
+    const centreArea = mine?.area ?? here;
+    const rest = [...by.keys()].filter((k) => k !== centreArea).sort();
+    return [...by.entries()].map(([area, list], i) => {
+      const centre = area === centreArea;
+      const k = rest.indexOf(area), ang = ((k / Math.max(1, rest.length)) * 2 + 0.15) * Math.PI; // spread the other areas evenly around you
+      const x = centre ? 50 : 50 + Math.cos(ang) * 32;
+      const y = centre ? 50 : 50 + Math.sin(ang) * 30;
+      const buyers = list.reduce((n, q) => n + q.members, 0);
+      return { area, list, x, y, buyers, centre, i };
+    });
+  }, [pools, mine, here]);
+  const [open, setOpen] = useState<string | null>(null);
+  const sel = areas.find((a) => a.area === open);
+  return (
+    <div className="card fgSnapMap" style={{ padding: 0, overflow: "hidden", position: "relative", height: 360 }}>
+      <iframe title={`Map of ${here}`} className="fgMapFrame" loading="lazy" referrerPolicy="no-referrer-when-downgrade" tabIndex={-1}
+        src={`https://maps.google.com/maps?q=${encodeURIComponent(here + ", " + city)}&z=13&output=embed`}
+        style={{ pointerEvents: "none", top: -140, left: -320, width: "calc(100% + 640px)", height: "calc(100% + 280px)", right: "auto", bottom: "auto" }} />
+      <div className="fgSnapVeil" aria-hidden="true" />
+      {areas.map((a) => {
+        const size = Math.round(54 + Math.min(a.buyers, 40) * 1.6);
+        const heat = Math.min(1, 0.35 + a.buyers / 40);
+        return (
+          <button key={a.area} type="button" className={`fgHeat${open === a.area ? " on" : ""}${a.centre ? " me" : ""}`} onClick={() => setOpen(open === a.area ? null : a.area)}
+            aria-label={`${a.area}: ${a.list.length ? a.list.map((q) => `${q.goodName}, ${q.members} buyers`).join("; ") : "no open pools yet"}`}
+            style={{ left: `${a.x}%`, top: `${a.y}%`, width: size, height: size, ["--heat" as any]: heat, animationDelay: `${a.i * 0.4}s` }}>
+            <span className="fgHeatCore">{a.buyers || "·"}</span>
+            <span className="fgHeatName">{a.centre ? "You" : a.area}</span>
+          </button>
+        );
+      })}
+      <span className="chip" style={{ position: "absolute", left: 14, top: 14, background: "var(--s)", zIndex: 3 }}><Ic n="pin" s={13} /> You: {here}</span>
+      <span className="chip" style={{ position: "absolute", right: 14, top: 14, background: "var(--s)", zIndex: 3 }}>Tap a bubble</span>
+      {sel && (
+        <div className="gl fgHeatSheet" role="dialog" aria-label={`Pooling in ${sel.area}`} style={{ position: "absolute", left: 12, right: 12, bottom: 12, top: "auto" }}>
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+            <b>Pooling in {sel.area}{sel.centre ? " (your area)" : ""}</b>
+            <button type="button" className="rb" style={{ width: 32, height: 32 }} aria-label="Close" onClick={() => setOpen(null)}><Ic n="x" s={14} /></button>
+          </div>
+          {sel.list.length === 0 && <p className="mt" style={{ margin: 0, fontSize: 13 }}>Nothing pooling here yet. Say what you need and Toli starts one.</p>}
+          {sel.list.slice(0, 3).map((q) => (
+            <div key={q.id} className="row" style={{ gap: 10, padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+              <img src={ph(GOOD_PHOTO[q.good] ?? "veg")} alt="" style={{ width: 38, height: 38, borderRadius: 12, objectFit: "cover" }} />
+              <span style={{ flex: 1, fontSize: 13, lineHeight: 1.3 }}><b>{q.goodName}</b><br /><span className="mt">{q.members} buyers · {kg(q.qty, q.unit)} · {unitRs(q.benchmarkPrice)} vs {unitRs(q.listPrice)} alone</span></span>
+              <button type="button" className="btn" style={{ minHeight: 34, padding: "0 14px", fontSize: 12 }} onClick={() => nav(q.id === mine?.id ? "/app/pool" : "/app/need")}>{q.id === mine?.id ? "Open" : "Join"}</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Match() {
   const { state } = useFg();
   const nav = useFlowNav();
   const p = currentPool(state);
-  const others = (state?.pools ?? []).filter((x) => x.id !== p?.id && x.good !== "suv");
-  const dots: [number, number, number, string][] = [[210, 150, 9, "var(--ac2)"], [160, 110, 6, "var(--ac)"], [250, 95, 6, "var(--ac)"], [290, 170, 6, "var(--ac)"], [180, 210, 6, "var(--ac)"], [120, 170, 6, "var(--ac)"], [240, 230, 6, "var(--ac)"], [330, 120, 6, "var(--ac)"], [95, 90, 5, "var(--lb)"], [360, 220, 5, "var(--lb)"], [70, 230, 5, "var(--lb)"]];
+  const [place] = usePlace();
+  const others = (state?.pools ?? []).filter((x) => x.id !== p?.id && x.good !== "suv" && x.good !== p?.good);
+  const mineD = p?.delivery?.[ME];
+  const myRow: PoolOrder | null = p ? { who: `${myBiz()} (you)`, area: readProfile().area || place?.area || p.area, qty: p.buyers[ME] ?? 0, neededBy: p.neededBy, window: mineD?.window || "", km: 0 } : null;
   return (
     <Screen ghost="We Found Your Pool" photo="onionsacks" pos="center 50%" active="grid" tab={<Steps active={1} />}>
-      <Grid cols="1fr 1fr">
-        <div className="card" style={{ padding: 0, overflow: "hidden", position: "relative", height: 400 }}>
-          <iframe title={`Map of ${p?.area ?? "Chennai"}`} className="fgMapFrame" loading="lazy" referrerPolicy="no-referrer-when-downgrade"
-            src={`https://maps.google.com/maps?q=${encodeURIComponent((p?.area ?? "Anna Nagar") + ", Chennai")}&z=14&output=embed`} />
-          <svg aria-hidden="true" viewBox="0 0 420 300" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-            <circle cx={210} cy={150} r={120} fill="rgba(35,26,83,.08)" stroke="var(--ac)" strokeDasharray="4 6" />
-            <circle cx={210} cy={150} r={60} fill="none" stroke="var(--ac)" strokeOpacity={0.35} />
-            {dots.map(([x, y, r, c], i) => <circle key={i} cx={x} cy={y} r={r} fill={c} opacity={0.9} />)}
-          </svg>
-          <span className="chip" style={{ position: "absolute", left: 16, top: 16, background: "var(--s)" }}><Ic n="pin" s={13} /> {p?.area ?? "Chennai West"}</span>
-          <div className="gl" style={{ position: "absolute", left: 16, right: 16, bottom: 16, borderRadius: 22, padding: "14px 16px" }}>
-            <div className="row sb"><span className="row"><Avs keys={["kitchen", "biryani1", "dosa", "society"]} size={34} /><b style={{ fontSize: 14 }}>{p ? `${p.members} buyers want ${p.goodName.toLowerCase()}` : "Finding buyers…"}</b></span><Chip cls="okb">Live</Chip></div>
+      <Grid cols="1fr 1.1fr">
+        <div>
+          <PoolMap pools={(state?.pools ?? []).filter((x) => x.good !== "suv")} mine={p} here={place?.area || readProfile().area || p?.area || "Anna Nagar"} city={place?.city || "Chennai"} />
+          <div className="card" style={{ marginTop: 16 }} data-mark="rules">
+            <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={16} />How Toli found this pool</span>} />
+            {(p?.match ?? []).map((m, i) => (
+              <p key={m} className="row fgRule" style={{ gap: 10, margin: "8px 0", fontSize: 14, animationDelay: `${0.3 + i * 0.35}s` }}><span className="rb" style={{ width: 26, height: 26, background: "var(--okb)", color: "var(--ok)" }}><Ic n="check" s={13} w={2.6} /></span>{m}</p>
+            ))}
+            <p className="fgNote" style={{ margin: "10px 0 0" }}>Rules in code, not guesses. Names and numbers of other buyers are never shown.</p>
           </div>
         </div>
-        <div className="card">
-          <Head t="Pools that fit you" right={<Chip><Sparkle s={12} /> Picked by Toli</Chip>} />
+        <div className="card" data-mark="pool">
           {!p && <NoPool />}
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {p && (
-              <Link to="/app/pool" className="row" style={{ gap: 14, padding: 14, borderRadius: 24, background: "var(--acs)", outline: "2px solid var(--ac)" }}>
-                <img src={ph(GOOD_PHOTO[p.good])} alt="" style={{ width: 64, height: 64, borderRadius: 18, objectFit: "cover" }} />
-                <span style={{ flex: 1 }}><b>{p.goodName} · {p.area}</b><br /><span className="mt" style={{ fontSize: 12 }}>{p.members} buyers · {kg(p.qty, p.unit)} · by {new Date(p.neededBy).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })}</span></span>
-                <span style={{ textAlign: "right" }}><b className="ac" style={{ fontSize: 20 }}>{unitRs(p.benchmarkPrice)}</b><br /><span className="lbl">pool price</span></span>
-              </Link>
-            )}
-            {others.slice(0, 2).map((x) => (
-              <div key={x.id} className="row" style={{ gap: 14, padding: 14, borderRadius: 24, background: "var(--in)" }}>
-                <img src={ph(GOOD_PHOTO[x.good] ?? "veg")} alt="" style={{ width: 64, height: 64, borderRadius: 18, objectFit: "cover" }} />
-                <span style={{ flex: 1 }}><b>{x.goodName} · {x.area}</b><br /><span className="mt" style={{ fontSize: 12 }}>{x.members} buyers · {kg(x.qty, x.unit)}</span></span>
-                <span style={{ textAlign: "right" }}><b style={{ fontSize: 18 }}>{unitRs(x.benchmarkPrice)}</b><br /><span className="lbl">pool price</span></span>
-              </div>
-            ))}
-          </div>
           {p && <>
-            <p className="mt" style={{ fontSize: 13, lineHeight: 1.5, margin: "16px 0" }}>Why this pool: same item and grade, same delivery day, one truck route, and {kg(p.qty, p.unit)} unlocks the big-buyer price: {unitRs(p.benchmarkPrice)} instead of {unitRs(p.listPrice)} alone.</p>
-            <button className="btn" style={{ width: "100%" }} onClick={() => nav("/app/pool")}>Open the {p.goodName.split(" ")[0].toLowerCase()} pool <Ic n="arrow" s={17} /></button>
+            <div className="row" style={{ gap: 14, padding: 14, borderRadius: 24, background: "var(--acs)", outline: "2px solid var(--ac)" }}>
+              <img src={ph(GOOD_PHOTO[p.good])} alt="" style={{ width: 60, height: 60, borderRadius: 18, objectFit: "cover" }} />
+              <span style={{ flex: 1 }}><span className="lbl">YOUR ORDER FITS HERE</span><br /><b>{p.goodName} · {p.area}</b><br /><span className="mt" style={{ fontSize: 12 }}>{p.members} buyers · {kg(p.qty, p.unit)} · {p.plan?.dateLabel}{p.plan?.window ? `, ${p.plan.window}` : ""}</span></span>
+              <span style={{ textAlign: "right" }}><b className="ac" style={{ fontSize: 20 }}>{unitRs(p.benchmarkPrice)}</b><br /><span className="lbl">vs {unitRs(p.listPrice)} alone</span></span>
+            </div>
+            <p className="lbl" style={{ margin: "18px 0 4px" }}>ORDERS ALREADY IN THIS POOL</p>
+            {myRow && <OrderRow o={myRow} unit={p.unit} mine />}
+            <div data-mark="orders">{(p.orders ?? []).slice(0, 5).map((o, i) => <div key={i} className="fgIn" style={{ animationDelay: `${0.2 + i * 0.18}s` }}><OrderRow o={o} unit={p.unit} /></div>)}</div>
+            <div className="row" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
+              <span className="rb" style={{ width: 32, height: 32, background: "var(--acs)" }}><Ic n="users" s={14} /></span>
+              <b style={{ flex: 1, marginLeft: 10 }}>+ {Math.max(0, p.members - 1 - Math.min(5, p.orders?.length ?? 0))} more orders</b>
+              <b className="mono">{kg(p.qty, p.unit)} in all</b>
+            </div>
+            {others.length > 0 && <p className="mt" style={{ fontSize: 12, margin: "12px 0 0" }}>Also open near you: {others.slice(0, 2).map((x) => `${x.goodName.split(" (")[0]} (${x.members} buyers)`).join(", ")}</p>}
+            <button className="btn" style={{ width: "100%", marginTop: 16 }} onClick={() => nav("/app/pool")} data-mark="open">Open the {p.goodName.split(" ")[0].toLowerCase()} pool <Ic n="arrow" s={17} /></button>
           </>}
         </div>
       </Grid>
@@ -295,48 +408,60 @@ export function PoolDetail() {
   const tiers = g?.tiers ?? [];
   const cur = tiers.reduce((k, t, i) => (p.qty >= t[0] ? i : k), 0);
   const next = tiers[cur + 1];
-  const sample: [string, string, string][] = [["biryani1", "Ponni Biryani Centre", "Triplicane"], ["dosa", "Udupi Tiffin House", "Kilpauk"], ["society", "Green Park Residents", "Anna Nagar W"], ["kirana", "Lakshmi Stores", "Shenoy Nagar"]];
   const st = stage(state, p);
+  const sellers = state.sellers.filter((x) => x.goods.includes(p.good));
+  const car = p.good === "suv";
+  const mineD = p.delivery?.[ME];
   return (
-    <Screen ghost={`${p.goodName.split(" (")[0]} Pool · ${p.area}`} photo={photoFor(p.goodName) ?? "onion"} pos="center 55%" gs={74} active="grid" tab={<Steps active={Math.max(1, Math.min(st.step, 6))} />}>
+    <Screen ghost={`${car ? "Hyundai Creta" : p.goodName.split(" (")[0]} Pool · ${p.area}`} photo={car ? "cars/creta-hero.jpg" : photoFor(p.goodName) ?? "onion"} pos="center 55%" gs={74} active="grid" tab={<Steps active={Math.max(1, Math.min(st.step, 6))} />}>
       <Grid cols="1.2fr 1fr">
-        <div className="card">
-          <Head t={`${p.members} buyers in this pool`} right={<span className="mt" style={{ fontSize: 13 }}>you and {p.members - 1} more</span>} />
-          <div className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-            <img src={ph("mess")} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover" }} />
-            <b style={{ flex: 1.4 }}>{myBiz()} (you)</b><span className="mt" style={{ flex: 1 }}>{readProfile().area || p.area}</span><b className="mono" style={{ flex: 0.6 }}>{kg(mine, p.unit)}</b><Chip cls="okb">In</Chip>
-          </div>
-          {sample.map(([k, n, a]) => (
-            <div key={n} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-              <img src={ph(k)} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover" }} />
-              <b style={{ flex: 1.4 }}>{n}</b><span className="mt" style={{ flex: 1 }}>{a}</span><span className="mt" style={{ flex: 0.6 }}>nearby</span><Chip cls="okb">In</Chip>
+        <div>
+          <div className="card">
+            <Head t={`${p.members} buyers in this pool`} right={<span className="mt" style={{ fontSize: 13 }}>you and {p.members - 1} more</span>} />
+            <OrderRow o={{ who: `${myBiz()} (you)`, area: readProfile().area || p.area, qty: mine, neededBy: p.neededBy, window: mineD?.window || "", km: 0 }} unit={p.unit} mine />
+            {(p.orders ?? []).slice(0, 4).map((o, i) => <OrderRow key={i} o={o} unit={p.unit} />)}
+            <div className="row" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 13 }}>
+              <span className="rb" style={{ width: 32, height: 32, background: "var(--acs)" }}><Ic n="users" s={14} /></span>
+              <b style={{ flex: 1, marginLeft: 10 }}>+ {Math.max(0, p.members - 1 - Math.min(4, p.orders?.length ?? 0))} other buyers</b><b className="mono">{kg(p.qty - mine, p.unit)}</b>
             </div>
-          ))}
-          <div className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-            <span className="rb" style={{ width: 36, height: 36, background: "var(--acs)" }}><Ic n="users" s={16} /></span>
-            <b style={{ flex: 1.4 }}>+ {Math.max(0, p.members - 1)} other buyers</b><span className="mt" style={{ flex: 1 }}>{p.area}</span><b className="mono" style={{ flex: 0.6 }}>{kg(p.qty - mine, p.unit)}</b><span />
           </div>
-          
+          {car && p.availability && (
+            <div className="card" style={{ marginTop: 16 }} data-mark="stock">
+              <Head t="Showroom stock, updated by the sellers" right={<Chip cls="okb">Live</Chip>} />
+              {p.availability.map((a, i) => (
+                <div key={i} className="row" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 13, gap: 10 }}>
+                  <span style={{ flex: 1.6 }}><b>{a.sellerName}</b><br /><span className="mt" style={{ fontSize: 11 }}>{a.kind}</span></span>
+                  <span style={{ flex: 1 }}>{a.colour}</span><b className="mono" style={{ flex: 0.5 }}>{a.units}</b><span className="mono" style={{ flex: 0.9, textAlign: "right" }}>from {dayLabel(a.readyBy)}</span>
+                </div>
+              ))}
+              <p className="fgNote" style={{ margin: "10px 0 0" }}>Cars aren’t handed over the same day. Toli books each buyer the earliest date the stock allows, and moves it if a dealer updates stock.</p>
+            </div>
+          )}
         </div>
         <div>
           <div className="card">
             <p className="lbl" style={{ margin: 0 }}>POOL SIZE</p>
             <div className="row" style={{ alignItems: "baseline", gap: 8, margin: "6px 0 10px" }}><b style={{ fontSize: 44, letterSpacing: "-.03em" }}>{Math.round(p.qty).toLocaleString("en-IN")}</b><span className="mt">{units(p.unit, p.qty)}{next ? ` · ${kg(next[0] - p.qty, p.unit)} to the next price` : " · top price tier"}</span></div>
             <Bar pct={next ? (p.qty / next[0]) * 100 : 100} color={next ? undefined : "var(--ok)"} />
-            <p className="lbl" style={{ margin: "20px 0 10px" }}>PRICE BY POOL SIZE</p>
+            <p className="lbl" style={{ margin: "18px 0 10px" }}>PRICE BY POOL SIZE</p>
             <div className="row" style={{ gap: 8 }}>
               {tiers.map(([q, pr], i) => (
-                <div key={q} style={{ flex: 1, textAlign: "center", padding: "14px 6px", borderRadius: 20, background: i === cur ? "var(--ac)" : "var(--in)", color: i === cur ? "var(--aci)" : undefined }}>
-                  <span className="lbl" style={i === cur ? { color: "inherit", opacity: 0.8 } : undefined}>{q ? kg(q, p.unit).replace(" kg", " kg+") : "alone"}</span><br /><b style={{ fontSize: 18 }}>{unitRs(pr)}</b>
+                <div key={q} style={{ flex: 1, textAlign: "center", padding: "12px 6px", borderRadius: 20, background: i === cur ? "var(--ac)" : "var(--in)", color: i === cur ? "var(--aci)" : undefined }}>
+                  <span className="lbl" style={i === cur ? { color: "inherit", opacity: 0.8 } : undefined}>{q ? `${q.toLocaleString("en-IN")}+` : "alone"}</span><br /><b style={{ fontSize: car ? 14 : 18 }}>{unitRs(pr)}</b>
                 </div>
               ))}
             </div>
-            <p className="mt" style={{ fontSize: 13, margin: "14px 0 0" }}>Toli asks every seller for {unitRs(p.benchmarkPrice)} a {p.unit}: what a big buyer pays at this size.</p>
           </div>
-          <div className="gl" style={{ borderRadius: 30, padding: 20, marginTop: 16 }}>
+          <div className="card" style={{ marginTop: 16 }} data-mark="plan">
+            <p className="lbl row" style={{ gap: 6, margin: 0 }}><Ic n="truck" s={13} />{car ? "HANDOVER" : "DELIVERY PLAN"}</p>
+            <b style={{ display: "block", fontSize: 22, margin: "6px 0 4px" }}>{p.plan?.dateLabel}{p.plan?.window ? `, ${p.plan.window}` : ""}</b>
+            <span className="mt" style={{ fontSize: 13 }}>{car ? `At the showroom, as stock arrives · ${p.members} buyers` : `${p.plan?.drops ?? p.members} drops on one truck route · yours: ${mineD?.to || readProfile().deliverTo || myBiz()}`}</span>
+          </div>
+          <div className="gl" style={{ borderRadius: 30, padding: 20, marginTop: 16 }} data-mark="sellers">
             <div className="row sb fgStack" style={{ gap: 12 }}>
-              <span className="row"><Avs keys={["murugan", "selvi", "royal"]} size={42} /><span><b style={{ fontSize: 12 }} className="lbl">3 SELLERS AT KOYAMBEDU</b><br /><b>{p.quotes.length ? `${latestQuotes(p).length} offers in` : "Ready to call"}</b></span></span>
-              <button className="btn" style={{ minHeight: 44 }} onClick={() => nav(p.quotes.length ? "/app/offers" : "/app/call")}>{p.quotes.length ? "See offers" : "Start bargaining"} <Ic n="phone" s={16} /></button>
+              <span className="row"><Avs keys={sellers.slice(0, 3).map((x) => ({ murugan: "murugan", selvi: "selvi", royal: "royal", speedauto: "dealer" } as Record<string, string>)[x.id] ?? "vendor")} size={42} />
+                <span><b style={{ fontSize: 11 }} className="lbl">{sellers.length} SELLERS · {[...new Set(sellers.map((x) => (x.kind ?? "").split(",")[0].toLowerCase()))].slice(0, 2).join(", ")}</b><br /><b>{p.quotes.length ? `${latestQuotes(p).length} offers in` : "Ready to call"}</b></span></span>
+              <button className="btn" style={{ minHeight: 44 }} data-mark="bargain" onClick={() => nav(p.quotes.length ? "/app/offers" : "/app/call")}>{p.quotes.length ? "See offers" : "Start bargaining"} <Ic n="phone" s={16} /></button>
             </div>
           </div>
         </div>
@@ -354,12 +479,13 @@ const CALL_STATE: Record<string, [string, string]> = {
   "no-answer-next": ["No answer · next seller", "wnb"], "no-answer": ["No answer", "bdb"], busy: ["Busy", "bdb"], failed: ["Failed", "bdb"],
 };
 function PhonePanel({ pool }: { pool: Pool }) {
-  const { refresh, say } = useFg();
+  const { refresh, say, state } = useFg();
+  const ids = (state?.sellers ?? []).filter((x) => x.goods.includes(pool.good)).map((x) => x.id).slice(0, 3);
   const [st, setSt] = useState<PhoneStatus | null>(null);
   const [call, setCall] = useState<PhoneCall | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [seller, setSeller] = useState("murugan");
+  const [seller, setSeller] = useState(ids[0] ?? "murugan");
   useEffect(() => { desk.phoneStatus().then(setSt).catch(() => setSt(null)); }, []);
   useEffect(() => {
     if (!call || ["ended", "failed", "no-answer", "busy"].includes(call.status)) return;
@@ -386,7 +512,7 @@ function PhonePanel({ pool }: { pool: Pool }) {
       {!call && <>
         <p className="mt" style={{ margin: "0 0 12px", fontSize: 13, lineHeight: 1.5 }}>Toli rings a real phone through {on ? st!.providers.join(", then ") : "Plivo or Exotel"} and bargains on Gemini Live. Only allowlisted phones can be rung.</p>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }} role="radiogroup" aria-label="Seller to ring">
-          {["murugan", "selvi", "royal"].map((id) => <button key={id} role="radio" aria-checked={seller === id} className="chip" onClick={() => setSeller(id)} style={seller === id ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{id[0].toUpperCase() + id.slice(1)}</button>)}
+          {ids.map((id) => <button key={id} role="radio" aria-checked={seller === id} className="chip" onClick={() => setSeller(id)} style={seller === id ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{state?.sellers.find((x) => x.id === id)?.person ?? id}</button>)}
         </div>
         <button className="btn" style={{ width: "100%", marginTop: 14 }} disabled={busy || !on} onClick={ring}><Ic n="phone" s={16} />Ring the seller’s phone</button>
       </>}
@@ -439,7 +565,7 @@ export function LiveCall() {
         if (i < 0) return [...cur, { seller, lines: [l] }];
         const c = [...cur]; c[i] = { seller, lines: [...c[i].lines, l] }; return c;
       });
-      await wait(l.who === "toli" ? 1500 : 1100);
+      await wait(l.who.toLowerCase() === "toli" ? 1500 : 1100);
     }
   }
 
@@ -468,7 +594,7 @@ export function LiveCall() {
 
   if (!state) return <Screen ghost="Toli Is Bargaining" photo="trader"><Loading /></Screen>;
   if (!p) return <Screen ghost="Toli Is Bargaining" photo="trader"><NoPool /></Screen>;
-  const active = cur ?? shown[shown.length - 1]?.seller ?? "murugan";
+  const active = cur ?? shown[shown.length - 1]?.seller ?? state.sellers.find((x) => x.goods.includes(p.good))?.id ?? "murugan";
   const s = sellerOf(state, active);
   const qs = latestQuotes(p);
   const advance = qs.find((q) => q.terms !== "upi_reserve");
@@ -484,17 +610,22 @@ export function LiveCall() {
               <img src={ph(SELLER_PHOTO(active))} alt="" style={{ width: 52, height: 52, borderRadius: "50%", objectFit: "cover" }} />
               <span>
                 <b className={running ? "live" : ""} style={{ fontSize: 12 }}>{running ? <><i /> {paused ? "PAUSED" : "LIVE"} · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</> : done ? "CALLS DONE" : "READY"}</b><br />
-                <b style={{ fontSize: 17 }}>{s?.name ?? "Koyambedu sellers"}</b>
+                <b style={{ fontSize: 17 }}>{s?.name ?? "Sellers"}</b>
+                {s?.kind && <><br /><span className="mt" style={{ fontSize: 12 }}>{s.kind} · speaks {s.languages.map((l) => ({ ta: "Tamil", hi: "Hindi", en: "English" } as Record<string, string>)[l] ?? l).join(", ")}</span></>}
               </span>
             </span>
             <Wave n={16} live={running && !paused} />
           </div>
-          <div ref={feed} className="fgScroll" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 18, maxHeight: 420 }} aria-live="polite">
-            {!shown.length && !running && <p className="mt" style={{ margin: 0 }}>Toli will phone {p.goodName.toLowerCase()} wholesalers at Koyambedu, say it is an AI, ask for the pool price and bargain in Tanglish. These three are simulated so the flow is quick; ring a real phone from the panel on the right.</p>}
+          <div className="row fgAsk" data-mark="ask" style={{ gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+            <Chip><Ic n="scale" s={12} /> {kg(p.qty, p.unit)}</Chip><Chip><Ic n="cal" s={12} /> {p.plan?.dateLabel}{p.plan?.window ? `, ${p.plan.window}` : ""}</Chip>
+            <Chip><Ic n="pin" s={12} /> {p.good === "suv" ? "at the showroom" : `${p.plan?.drops ?? p.members} drops, ${p.area}`}</Chip><Chip cls="okb"><Ic n="rupee" s={12} /> asking {unitRs(p.benchmarkPrice)}</Chip>
+          </div>
+          <div ref={feed} className="fgScroll" style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 14, maxHeight: 420 }} aria-live="polite">
+            {!shown.length && !running && <p className="mt" style={{ margin: 0 }}>Toli phones the {p.good === "suv" ? "dealers’ sales agents and brokers" : "commission agents and traders"} who can supply {kg(p.qty, p.unit)}, says it is an AI, and bargains in each seller’s own language: what, how much, which day, what time and where. These calls are simulated so the flow is quick; ring a real phone from the panel on the right.</p>}
             {shown.map((sh) => (
               <div key={sh.seller} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                 <span className="lbl" style={{ marginTop: 6 }}>{sellerOf(state, sh.seller)?.name.toUpperCase()}</span>
-                {sh.lines.map((l, i) => <Bubble key={i} who={l.who === "toli" ? "Toli" : sellerOf(state, sh.seller)?.person ?? "Seller"} text={l.text} sub={l.en} me={l.who !== "toli"} />)}
+                {sh.lines.map((l, i) => <Bubble key={i} who={l.who.toLowerCase() === "toli" ? "Toli" : sellerOf(state, sh.seller)?.person ?? "Seller"} text={l.text} sub={l.en !== l.text ? l.en : undefined} me={l.who.toLowerCase() !== "toli"} />)}
               </div>
             ))}
             {running && !paused && <span className="typing bub" aria-label="Toli is on the call"><i /><i /><i /></span>}
@@ -637,7 +768,7 @@ export function Approve() {
   if (!state) return <Screen ghost="Your Call" photo="onionsacks"><Loading /></Screen>;
   if (!p || !a) return <Screen ghost={`Your Call, ${me()}`} photo="onionsacks" tab={<Steps active={3} />}><div className="card" style={{ maxWidth: 560 }}><Head t="Nothing waiting for you" /><p className="mt">When a deal is outside your rules, Toli stops and asks you here.</p><Link className="btn" to="/app">Home</Link></div></Screen>;
   const q = p.quotes.find((x) => x.seller === a.seller);
-  const lastLine = q?.transcript.filter((l) => l.who !== "toli").slice(-1)[0];
+  const lastLine = q?.transcript.filter((l) => l.who.toLowerCase() !== "toli").slice(-1)[0];
   const share = Math.round(a.price * (p.buyers[ME] ?? 0));
   return (
     <Screen ghost={`Your Call, ${me()}`} photo="onionsacks" pos="center 50%" tab={<Steps active={3} />}>
@@ -761,48 +892,61 @@ export function Pay() {
   );
 }
 
-// ================================================================ B9 Track
+// ================================================================ B9 Track: the day, the window and every step, with times
+const WIN_START: Record<string, number> = { "before 6 am": 5.5, "6 to 9 am": 7.5, "9 am to 12 noon": 10.5, "2 to 5 pm": 15.5, "after 6 pm": 19 };
+const hm = (h: number) => { const H = Math.floor(h), M = Math.round((h - H) * 60); return `${((H + 11) % 12) + 1}:${String(M).padStart(2, "0")} ${H < 12 ? "am" : "pm"}`; };
 export function Track() {
   const { state } = useFg();
   const nav = useFlowNav();
   const p = currentPool(state);
   const o = orderOf(state, p);
   if (!state) return <Screen ghost="On The Way" photo="ftruck"><Loading /></Screen>;
+  const car = o?.good === "suv";
+  const d = o?.delivery;
+  const win = d?.windows?.[ME] || d?.window || "";
+  const eta = WIN_START[win] ?? 6;
   const q = o ? kg(o.qty, o.unit) : "the pool";
-  const tl: [any, string, string, boolean][] = [["check", "Loaded at Koyambedu", `${q} weighed and photographed`, true], ["check", "Left the market", "TN 09 BX 4471 · driver Kumar", true],
-    ["truck", "Drop 6 of 11", "Ponni Biryani Centre", true], ["pin", "Your kitchen", "about 50 minutes away", false], ["camera", "Photo check", "when it arrives", false]];
+  const tl: [any, string, string, string, boolean][] = car ? [
+    ["check", "Car allotted", `VIN tagged at ${o?.sellerName}`, dayLabel(d?.date), true], ["check", "Pre-delivery check", "Done at the showroom", dayLabel(d?.date), true],
+    ["pin", "Handover", `${o?.sellerName}, ${win || "10 am to 1 pm"}`, dayLabel(d?.date), false], ["camera", "VIN and odometer check", "Gemini reads the photo", "at handover", false],
+  ] : [
+    ["check", "Loaded at Koyambedu", `${q} weighed and photographed`, hm(eta - 2.2), true], ["check", "Left the market", "TN 09 BX 4471 · driver Kumar", hm(eta - 1.8), true],
+    ["truck", `Drop 6 of ${d?.drops ?? o?.members ?? 11}`, "Ponni Biryani Centre, Triplicane", hm(eta - 0.9), true],
+    ["pin", "Your drop", d?.to?.[ME] || myBiz(), `ETA ${hm(eta - 0.4)}`, false], ["camera", "Photo check", "Gemini checks it on arrival", "on arrival", false],
+  ];
   return (
-    <Screen ghost="On The Way" photo="ftruck" pos="center 60%" tab={<Steps active={5} />}>
+    <Screen ghost={car ? "Your Car Is Booked" : "On The Way"} photo={car ? "cars/creta-hero.jpg" : "ftruck"} pos="center 60%" tab={<Steps active={5} />}>
       <Grid cols="1.4fr 1fr">
         <div className="card" style={{ padding: 0, overflow: "hidden", position: "relative" }}>
-          <img src={ph("truck2")} alt="The delivery tempo" style={{ width: "100%", height: 230, objectFit: "cover", display: "block" }} />
+          <img src={ph(car ? "cars/creta-hero.jpg" : "truck2")} alt={car ? "The car" : "The delivery tempo"} style={{ width: "100%", height: 230, objectFit: "cover", display: "block" }} />
           <svg aria-hidden="true" viewBox="0 0 600 330" width="100%" height="330">
             <g stroke="var(--line)" strokeWidth={12} fill="none"><path d="M-10 80H620M-10 250H620M150 -10V340M430 -10V340" /></g>
             <path d="M60 290 C 160 280 140 160 260 160 S 420 120 520 60" fill="none" stroke="var(--ac)" strokeWidth={5} strokeDasharray="2 10" strokeLinecap="round" />
             <path className="draw" pathLength={1} d="M60 290 C 160 280 140 160 260 160" fill="none" stroke="var(--ac)" strokeWidth={5} strokeLinecap="round" />
-            <circle cx={60} cy={290} r={8} fill="var(--ac)" /><circle cx={260} cy={160} r={12} fill="var(--ac2)" stroke="var(--card)" strokeWidth={4} /><circle cx={520} cy={60} r={9} fill="var(--card)" stroke="var(--ac)" strokeWidth={4} />
+            <circle cx={60} cy={290} r={8} fill="var(--ac)" /><circle cx={260} cy={160} r={12} fill="var(--ac2)" stroke="var(--card)" strokeWidth={4} className="fgPulse" /><circle cx={520} cy={60} r={9} fill="var(--card)" stroke="var(--ac)" strokeWidth={4} />
           </svg>
-          <span className="chip" style={{ position: "absolute", right: 16, top: 246, background: "var(--s)" }}><Ic n="clock" s={13} /> about 50 min away</span>
+          <span className="chip" style={{ position: "absolute", right: 16, top: 246, background: "var(--s)" }} data-mark="eta"><Ic n="clock" s={13} /> {car ? `Handover ${dayLabel(d?.date)}` : `ETA ${hm(eta - 0.4)} · ${dayLabel(d?.date)}`}</span>
         </div>
         <div>
-          <div className="card">
-            <Head t={o ? `${o.goodName.split(" (")[0]} pool on the way` : "Your delivery"} />
+          <div className="card" data-mark="timeline">
+            <Head t={o ? `${o.goodName.split(" (")[0]} · ${dayLabel(d?.date)}${win ? `, ${win}` : ""}` : "Your delivery"} />
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              {tl.map(([n, t, s, d], i) => (
+              {tl.map(([n, t, s, tm, dn], i) => (
                 <div key={t} className="row" style={{ alignItems: "flex-start", gap: 14 }}>
                   <span style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-                    <span className={`rb${d ? " on" : ""}`} style={{ width: 36, height: 36, background: d ? undefined : "var(--acs)" }}><Ic n={n} s={15} /></span>
+                    <span className={`rb${dn ? " on" : ""}`} style={{ width: 36, height: 36, background: dn ? undefined : "var(--acs)" }}><Ic n={n} s={15} /></span>
                     {i < tl.length - 1 && <span style={{ width: 2, height: 26, background: "var(--line)" }} />}
                   </span>
-                  <span style={{ paddingTop: 6 }}><b style={{ fontSize: 14 }}>{t}</b><br /><span className="mt" style={{ fontSize: 12 }}>{s}</span></span>
+                  <span style={{ paddingTop: 6, flex: 1 }}><b style={{ fontSize: 14 }}>{t}</b><br /><span className="mt" style={{ fontSize: 12 }}>{s}</span></span>
+                  <span className="mono mt" style={{ paddingTop: 8, fontSize: 12 }}>{tm}</span>
                 </div>
               ))}
             </div>
           </div>
-          <div className="gl" style={{ borderRadius: 30, padding: 18, marginTop: 16 }}>
-            <div className="row"><img src={ph("verify")} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover", objectPosition: "30% 30%" }} /><span style={{ flex: 1 }}><b>Driver Kumar</b><br /><span className="mt" style={{ fontSize: 12 }}>Speaks Tamil · 4.8 rating</span></span></div>
-          </div>
-          <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={!o} onClick={() => nav("/app/proof")}>Delivered: check the photo <Ic n="arrow" s={17} /></button>
+          {!car && <div className="gl" style={{ borderRadius: 30, padding: 18, marginTop: 16 }}>
+            <div className="row"><img src={ph("verify")} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover", objectPosition: "30% 30%" }} /><span style={{ flex: 1 }}><b>Driver Kumar</b><br /><span className="mt" style={{ fontSize: 12 }}>Speaks Tamil · gets your gate and timing by WhatsApp</span></span></div>
+          </div>}
+          <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={!o} onClick={() => nav("/app/proof")} data-mark="delivered">{car ? "At handover: check the car" : "Delivered: check it on camera"} <Ic n="arrow" s={17} /></button>
         </div>
       </Grid>
     </Screen>
@@ -820,6 +964,26 @@ export function Proof() {
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [cam, setCam] = useState<MediaStream | null>(null);
+  useEffect(() => () => cam?.getTracks().forEach((t) => t.stop()), [cam]);
+  useEffect(() => { if (cam && video.current) { video.current.srcObject = cam; video.current.play().catch(() => {}); } }, [cam]);
+
+  /** Live camera: the buyer points the phone at the delivery, Gemini checks the frame they capture. */
+  async function openCam() {
+    setErr(null);
+    try { setCam(await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false })); }
+    catch { file.current?.click(); }
+  }
+  async function snap() {
+    const v = video.current; if (!v || !cam) return;
+    const c = document.createElement("canvas"); c.width = v.videoWidth || 1280; c.height = v.videoHeight || 720;
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    const blob: Blob = await new Promise((r) => c.toBlob((b) => r(b!), "image/jpeg", 0.9));
+    setImg(c.toDataURL("image/jpeg", 0.85));
+    cam.getTracks().forEach((t) => t.stop()); setCam(null);
+    check(blob);
+  }
 
   async function check(blob: Blob) {
     if (!o) return;
@@ -843,10 +1007,16 @@ export function Proof() {
     <Screen ghost="Checked On Arrival" photo="onionsacks" pos="center 50%" active="camera" tab={<Steps active={5} />}>
       <Grid cols="1.4fr 1fr">
         <div className={`card${busy ? " scan" : ""}`} style={{ padding: 0, overflow: "hidden", position: "relative", height: 560 }}>
-          <img src={img} alt="Delivered goods being checked" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          <span className="chip" style={{ position: "absolute", left: 16, bottom: 16, background: "var(--s)" }}><Ic n="camera" s={13} /> {busy ? "Gemini is checking the photo…" : proof ? `Checked at ${when(proof.at)}` : "Photo from the driver, or take your own"}</span>
+          {cam ? <video ref={video} muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} aria-label="Live camera" />
+            : <img src={img} alt="Delivered goods being checked" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+          {cam && <>
+            <span className="fgFinder" aria-hidden="true"><i /><i /><i /><i /></span>
+            <span className="chip live" style={{ position: "absolute", left: 16, top: 16, background: "var(--s)" }}><i /> LIVE · point at the sacks</span>
+            <button type="button" className="fgShutter" aria-label="Capture for Gemini" data-mark="shutter" onClick={snap}><i /></button>
+          </>}
+          {!cam && <span className="chip" style={{ position: "absolute", left: 16, bottom: 16, background: "var(--s)" }}><Ic n="camera" s={13} /> {busy ? "Gemini is checking the photo…" : proof ? `Checked at ${when(proof.at)}` : "Open the camera, or use the driver’s photo"}</span>}
         </div>
-        <div className="card">
+        <div className="card" data-mark="checks">
           <Head t="Gemini checks the photo" right={proof ? <Chip cls={proof.ok ? "okb" : "bdb"}>{proof.ok ? "Passed" : "Did not pass"}</Chip> : undefined} />
           {!proof && !busy && <p className="mt" style={{ margin: "0 0 14px", fontSize: 14 }}>Gemini reads the photo: what it is, the grade and any defects. Code then compares that with the order. Money moves only if every check passes.</p>}
           {reading && <p style={{ margin: "0 0 10px", fontSize: 14 }}><b>Gemini saw:</b> {reading.what} · grade {reading.grade}{reading.defects?.length ? ` · ${reading.defects.join(", ")}` : ""}</p>}
@@ -864,8 +1034,8 @@ export function Proof() {
             <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={busy || o.payment?.status !== "blocked"} onClick={release}>Release payment to {o.sellerName.split(" ")[0]}</button>
           ) : (
             <div className="row" style={{ gap: 10, marginTop: 18, flexWrap: "wrap" }}>
-              <button className="btn" style={{ flex: 1 }} disabled={busy || !o.payment} onClick={sample}>Check the driver’s photo</button>
-              <button className="btn2" disabled={busy || !o.payment} onClick={() => file.current?.click()}><Ic n="camera" s={16} />Take a photo</button>
+              <button className="btn" style={{ flex: 1 }} disabled={busy || !o.payment || !!cam} onClick={openCam} data-mark="camera"><Ic n="camera" s={16} />Open camera</button>
+              <button className="btn2" disabled={busy || !o.payment} onClick={sample}>Driver’s photo</button>
             </div>
           )}
           {!o.payment && <p className="fgNote" style={{ margin: "10px 0 0" }}>Block the payment first, so the seller knows the money is there.</p>}
@@ -1012,7 +1182,7 @@ export function Calls() {
               <span style={{ flex: 1, height: 44, borderRadius: 14, background: "var(--in)", display: "flex", alignItems: "center", padding: "0 12px" }}><Wave n={26} /></span>
             </div>
             <div className="fgScroll" style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 320 }}>
-              {cur.q.transcript.map((l, i) => <Bubble key={i} who={l.who === "toli" ? "Toli" : cur.q.person} text={l.text} sub={l.en} me={l.who !== "toli"} />)}
+              {cur.q.transcript.map((l, i) => <Bubble key={i} who={l.who.toLowerCase() === "toli" ? "Toli" : cur.q.person} text={l.text} sub={l.en !== l.text ? l.en : undefined} me={l.who.toLowerCase() !== "toli"} />)}
             </div>
             <p className="lbl" style={{ margin: "18px 0 8px" }}>SUMMARY</p>
             <p className="mt" style={{ fontSize: 14, lineHeight: 1.55, margin: 0 }}>

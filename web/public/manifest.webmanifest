@@ -6,14 +6,13 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#05070C",
-  "theme_color": "#05070C",
+  "background_color": "#1D0D38",
+  "theme_color": "#1D0D38",
   "categories": ["shopping", "finance", "lifestyle"],
   "icons": [
-    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" },
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/icons/toli-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/toli-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/toli-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
     { "name": "X-ray a quote", "url": "/xray" },

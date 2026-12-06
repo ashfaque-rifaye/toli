@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Link } from "react-router-dom";
 import type { IconName } from "../icons";
 import { useFg } from "../store";
-import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, Wave, type NavItem, Dock } from "../ui";
+import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, railTop, RAIL_H, AuthPill, Wave, type NavItem, Dock } from "../ui";
 
 const SECTIONS: [string, string][] = [["how", "How it works"], ["agents", "AI agents"], ["sellers", "For sellers"], ["pricing", "Pricing"], ["faq", "Questions"]];
 const go = (id: string, behavior: ScrollBehavior = "smooth") => {
@@ -145,7 +145,7 @@ function Hero({ active }: { active: string }) {
   const s = SLIDES[i];
   const count = s.key === "market" && biggest ? String(biggest) : s.count;
   return (
-    <main ref={frame} className="frame fgFrame fgHomeHero" style={{ ["--gs" as any]: "104px" }}
+    <main ref={frame} className="frame fgFrame fgHomeHero" style={{ ["--gs" as any]: "104px", ["--railMin" as any]: `${railTop(SITE_NAV.length) + RAIL_H}px` }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={(e) => { setPaused(false); e.currentTarget.style.setProperty("--px", "0"); e.currentTarget.style.setProperty("--py", "0"); }}
       onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--px", ((e.clientX - r.left) / r.width * 2 - 1).toFixed(3)); e.currentTarget.style.setProperty("--py", ((e.clientY - r.top) / r.height * 2 - 1).toFixed(3)); }}>
@@ -164,6 +164,7 @@ function Hero({ active }: { active: string }) {
         <Link className="pill fgSidePill" to="/signin" style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
         <Link className="pill fgSidePill" to="/sell" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
       </div>
+      <AuthPill home />
       <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>}
         options={SLIDES.map((x) => `${x.tag}: ${x.tab[k][2]}`)} onPick={(o) => { setI(SLIDES.findIndex((x) => o.startsWith(x.tag + ":"))); setPaused(true); }} />)}</div>
       <Nav items={SITE_NAV} active={active} />
@@ -209,7 +210,7 @@ function Hero({ active }: { active: string }) {
       </div>
       {s.credit[2] ? <a className="fgCredit" href={s.credit[2]} target="_blank" rel="noreferrer">Photo: {s.credit[0]} · {s.credit[1]}</a>
         : <span className="fgCredit">{s.credit[1] ? `${s.credit[1]} · ${s.credit[0]}` : s.credit[0]}</span>}
-      <Link to="/ai/team" className="fgHide fgHeroMark" aria-label="Meet the agent team"><img className="logo3d" src="/art/fg/brand/toli-mark-dark.png" alt="" /></Link>
+      <Link to="/ai/team" className="fgHide fgHeroMark" aria-label="Meet the agent team"><img className="logo3d" src="/art/brand/toli-t.png" alt="" /></Link>
     </main>
   );
 }

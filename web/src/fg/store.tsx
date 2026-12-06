@@ -4,7 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { desk, type Approval, type DeskState, type Order, type Pool, type Quote } from "../desk/api";
 
 export type Theme = "light" | "dark";
-export const ME = "annapoorna"; // the demo buyer: Senthil, Annapoorna Mess, Anna Nagar (fictional)
+// The demo buyer account the desk books orders under: Annapoorna Mess (kitchen) by default, or the Guindy office car pool
+// (?as=techpark). All fictional. The person's own name, business and languages come from their profile.
+const AS = typeof location !== "undefined" ? new URLSearchParams(location.search).get("as") : null;
+if (AS) localStorage.setItem("toli-buyer", AS);
+export const ME = (typeof localStorage !== "undefined" && localStorage.getItem("toli-buyer")) || "annapoorna";
 
 type Ctx = {
   theme: Theme; setTheme: (t: Theme) => void;
@@ -90,3 +94,23 @@ export function stage(s: DeskState | null, p?: Pool): { step: number; next: stri
 
 export const PERSON = "Senthil";
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- session (demo sign-in: any six-digit code)
+// A person signs in as a buyer, a seller, or both. Buyer pages need a buyer session, seller pages a seller one.
+export type Role = "buyer" | "seller";
+export type Session = { buyer: boolean; seller: boolean };
+const SESSION = "toli.session";
+export function readSession(): Session {
+  try { const v = JSON.parse(localStorage.getItem(SESSION) || "{}"); return { buyer: !!v.buyer, seller: !!v.seller }; } catch { return { buyer: false, seller: false }; }
+}
+function writeSession(v: Session) {
+  try { v.buyer || v.seller ? localStorage.setItem(SESSION, JSON.stringify(v)) : localStorage.removeItem(SESSION); } catch { /* private mode */ }
+  window.dispatchEvent(new Event("toli-session"));
+}
+export const signIn = (role: Role) => writeSession({ ...readSession(), [role]: true });
+export const signOut = () => writeSession({ buyer: false, seller: false });
+export function useSession(): Session {
+  const [v, setV] = useState(readSession);
+  useEffect(() => { const f = () => setV(readSession()); window.addEventListener("toli-session", f); window.addEventListener("storage", f); return () => { window.removeEventListener("toli-session", f); window.removeEventListener("storage", f); }; }, []);
+  return v;
+}

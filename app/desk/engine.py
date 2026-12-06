@@ -23,7 +23,7 @@ from typing import Any, Callable
 
 from .. import config
 from . import persist
-from .goods import BUYER_BY_ID, GOODS, OPEN_POOLS, SELLER_BY_ID, SELLERS, Good, Seller
+from .goods import AVAILABILITY, BUYER_BY_ID, GOODS, OPEN_POOLS, POOL_MEMBERS, SELLER_BY_ID, SELLERS, Good, Seller
 
 _LOCK = threading.RLock()
 LOG_KEEP = 200
@@ -54,6 +54,7 @@ def _seed() -> dict[str, Any]:
         "log": [],
         "undo": [],
         "seq": 0,
+        "availability": [{"seller": a, "showroom": b, "colour": c, "units": n, "readyBy": d} for a, b, c, n, d in AVAILABILITY],
     }
 
 
@@ -179,21 +180,79 @@ def pool_members(p: dict) -> int:
     return p["others"] + len(p["buyers"])
 
 
+WINDOWS = ("before 6 am", "6 to 9 am", "9 am to 12 noon", "2 to 5 pm", "after 6 pm")
+
+
+def _hdate(iso: str) -> str:
+    """'2026-12-11' -> 'Friday 11 Dec' (how people say it on a call)."""
+    try:
+        d = date.fromisoformat(str(iso)[:10])
+    except ValueError:
+        return str(iso)
+    return f"{d:%A} {d.day} {d:%b}"
+
+
+def _orders(p: dict) -> list[dict]:
+    """The other orders in this pool, anonymised (business type, area, quantity, day, window, distance).
+    Deterministic per pool so the screen and the film always agree."""
+    import random
+
+    rng = random.Random(p["id"])
+    g = GOODS[p["good"]]
+    rows, left = [], p["othersQty"]
+    for kind, area, qty in POOL_MEMBERS.get(g.key, [])[: max(0, min(p["others"], 8))]:
+        qty = min(qty, left)
+        if qty <= 0:
+            break
+        left -= qty
+        rows.append({"who": kind, "area": area, "qty": qty, "neededBy": p["neededBy"],
+                     "window": "" if g.key == "suv" else rng.choice(WINDOWS[:3]), "km": round(rng.uniform(0.6, 4.8), 1)})
+    return rows
+
+
+def _match(p: dict) -> list[str]:
+    """Why these orders are one pool: the rules code applied (shown to the buyer)."""
+    g = GOODS[p["good"]]
+    if g.key == "suv":
+        return ["Same car, variant and fuel", "Delivery dates within the dealer's stock", "Buyers within 10 km of one showroom", "One fleet-size price for everyone"]
+    return [f"Same item and grade ({g.name.lower()})", f"Delivery on {_hdate(p['neededBy'])}, morning windows", "Drop points within 5 km of one truck route",
+            "Together big enough for the next price tier"]
+
+
+def availability(good: str = "suv") -> list[dict]:
+    """Units the showrooms can hand over, by date (cars). Updated by the dealer's sales agent or broker."""
+    rows = [dict(a) for a in _load().setdefault("availability", [dict(seller=a, showroom=b, colour=c, units=n, readyBy=d) for a, b, c, n, d in AVAILABILITY])]
+    out = [r for r in rows if good in SELLER_BY_ID[r["seller"]].goods]
+    for r in out:
+        r["sellerName"], r["kind"] = SELLER_BY_ID[r["seller"]].name, SELLER_BY_ID[r["seller"]].kind
+    return sorted(out, key=lambda r: r["readyBy"])
+
+
+def _plan(p: dict) -> dict:
+    d = p.get("delivery", {})
+    wins = sorted({v["window"] for v in d.values() if v.get("window")}, key=lambda w: WINDOWS.index(w) if w in WINDOWS else 99)
+    return {"date": p["neededBy"], "dateLabel": _hdate(p["neededBy"]), "window": wins[0] if wins else "", "drops": pool_members(p)}
+
+
 def pool_view(p: dict) -> dict:
     g = GOODS[p["good"]]
     q = pool_qty(p)
     bench = benchmark_price(g, q)
-    return {
+    v = {
         **{k: p[k] for k in ("id", "good", "area", "neededBy", "status", "award", "approval", "orderId")},
         "goodName": g.name, "unit": g.unit, "members": pool_members(p), "qty": q, "buyers": p["buyers"],
         "listPrice": g.list_price, "benchmarkPrice": bench, "tierDiscount": tier_discount(g, q),
         "quotes": list(p["quotes"].values()), "delivery": p.get("delivery", {}),
+        "orders": _orders(p), "match": _match(p), "plan": _plan(p),
     }
+    if g.key == "suv":
+        v["availability"] = availability("suv")
+    return v
 
 
 def seller_view(x: Seller) -> dict:
     return {"id": x.id, "name": x.name, "person": x.person, "area": x.area, "goods": list(x.goods), "languages": list(x.languages),
-            "rating": x.rating, "phoneOnly": x.phone_only, "km": x.km, "terms": x.terms, "art": x.art}
+            "rating": x.rating, "phoneOnly": x.phone_only, "km": x.km, "terms": x.terms, "art": x.art, "kind": x.kind}
 
 
 # ---- tools -------------------------------------------------------------------------------------------------
@@ -246,10 +305,8 @@ def check_inventory(buyer_id: str, good: str = "") -> dict:
 
 def _when(p: dict) -> str:
     """Date plus the tightest time window and number of drop points, for the seller call."""
-    d = p.get("delivery", {})
-    wins = sorted({v["window"] for v in d.values() if v.get("window")})
-    drops = len(d) or 1
-    return f"{p['neededBy']}{', ' + wins[0] if wins else ''}, {drops} drop point{'s' if drops > 1 else ''}"
+    pl = _plan(p)
+    return f"{pl['dateLabel']}{', ' + pl['window'] if pl['window'] else ''}"
 
 
 def find_or_create_pool(buyer_id: str, good: str, qty: float, needed_by: str = "", deliver_to: str = "", deliver_window: str = "") -> dict:
@@ -260,10 +317,17 @@ def find_or_create_pool(buyer_id: str, good: str, qty: float, needed_by: str = "
     if needed_by and needed_by < date.today().isoformat():
         raise ToolError(f"{needed_by} has already passed (today is {date.today().isoformat()}); ask which day they need it")
     s = _load()
+    if g.key == "suv":
+        # A car is handed over when the showroom has it: never earlier than the first date the dealers' stock allows.
+        first = next((a["readyBy"] for a in availability("suv") if a["units"] >= 1 and a["readyBy"] >= date.today().isoformat()), "")
+        needed_by = max(needed_by or "", first)
+        deliver_to = deliver_to or "Handover at the dealer's showroom"
     p = next((p for p in s["pools"].values() if p["good"] == g.key and p["status"] in ("open", "negotiating")), None)
     created = p is None
     if p is not None and (p["neededBy"] < date.today().isoformat() or (needed_by and needed_by < p["neededBy"])):
         p["neededBy"] = needed_by or (date.today() + timedelta(days=5)).isoformat()  # a stale or later date: the earliest need wins
+    if p is not None and g.key == "suv" and needed_by and p["neededBy"] < needed_by:
+        p["neededBy"] = needed_by  # cars: the pool's handover follows the stock date
     if created:
         pid = _id(f"pool-{g.key}")
         p = {"id": pid, "good": g.key, "area": b.area, "others": 0, "othersQty": 0.0,
@@ -299,17 +363,41 @@ def search_sellers(good: str, qty: float = 0, area: str = "") -> dict:
     return {"good": g.key, "qty": qty, "sellers": out, "phoneOnly": sum(1 for r in out if r["phoneOnly"])}
 
 
-def _say(seller: Seller, en: str, ta: str) -> dict:
-    return {"who": seller.person, "lang": "ta" if "ta" in seller.languages else seller.languages[0], "text": ta if "ta" in seller.languages else en, "en": en}
+def _lang(x: Seller) -> str:
+    return x.languages[0] if x.languages else "en"
 
 
-def _toli(en: str, ta: str, seller: Seller) -> dict:
-    tamil = "ta" in seller.languages
-    return {"who": "Toli", "lang": "ta" if tamil else "en", "text": ta if tamil else en, "en": en}
+def _line(who: str, x: Seller, en: str, ta: str = "", hi: str = "") -> dict:
+    """One line of the call, in the seller's first language (Tanglish / Hinglish / English) with the English beside it."""
+    lang = _lang(x)
+    text = {"ta": ta, "hi": hi}.get(lang) or en
+    return {"who": who, "lang": lang if text != en else "en", "text": text, "en": en}
+
+
+def _say(seller: Seller, en: str, ta: str = "", hi: str = "") -> dict:
+    return _line(seller.person, seller, en, ta, hi)
+
+
+def _toli(en: str, ta: str, seller: Seller, hi: str = "") -> dict:
+    return _line("Toli", seller, en, ta, hi)
+
+
+HONOUR = {"selvi": "akka", "lakshmi": "akka"}  # how Toli addresses a seller in Tamil (anna = elder brother, akka = elder sister)
+SPOKEN_TA = {"onion": "vengayam", "tomato": "thakkali", "oil": "sunflower oil tin", "rice": "ponni arisi", "purifier": "RO purifier"}
+
+
+def _n(q: float) -> str:
+    return f"{q:,.0f}" if q >= 1000 else f"{q:g}"
+
+
+def _drop(p: dict) -> str:
+    """Where the truck goes, said simply: the area plus how many stops."""
+    return f"{pool_members(p)} drops around {p['area']}"
 
 
 def call_seller(pool_id: str, seller_id: str) -> dict:
-    """Phone the seller (simulated on the seller's side) and get an opening quote for the whole pool."""
+    """Phone the seller (simulated on the seller's side) and get an opening quote for the whole pool.
+    Toli talks like a person on a busy market phone: short, friendly, and always says what, how much, where and when."""
     p, x = _pool(pool_id), _seller(seller_id)
     g = GOODS[p["good"]]
     if g.key not in x.goods:
@@ -318,14 +406,22 @@ def call_seller(pool_id: str, seller_id: str) -> dict:
     if x.capacity.get(g.key, 0) < q:
         raise ToolError(f"{x.name} can supply at most {x.capacity.get(g.key, 0):g} {g.unit}; the pool needs {q:g}")
     price = opening_price(x, g, q)
-    u = g.unit
-    lines = [
-        _toli(f"Hello {x.person}, this is Toli, an AI buying agent, calling for {pool_members(p)} Chennai buyers. We need {q:g} {u} of {g.name.lower()} by {_when(p)}, paid by UPI the moment it's delivered and checked. What's your best rate?",
-              f"Vanakkam {x.person}, naan Toli, oru AI buying agent. {pool_members(p)} Chennai buyers-kaaga {q:g} {u} {g.name_ta} venum, {_when(p)} kulla. Delivery check aanadhum UPI-la udane payment. Ungal best rate enna?", x),
-        _say(x, f"For {q:g} {u}? I can do {inr(price)} per {u}.", f"{q:g} {u}-a? {u}-kku {inr(price)} pannalaam."),
-    ]
+    u, n, when, drop = g.unit, pool_members(p), _when(p), _drop(p)
+    if g.key == "suv":
+        lines = [
+            _toli(f"Hi {x.person}, Toli here, I'm an AI buying assistant. I've got {n} people from the Guindy offices who all want the Creta SX(O) automatic. Handover from {when}, at your showroom. Payment is blocked in their banks and released on delivery. What's the best you can do per car?",
+                  "", x, hi=f"Namaste {x.person} ji, main Toli, ek AI buying assistant. Guindy offices ke {n} log ek saath Creta SX(O) automatic lena chahte hain. Handover {when} se, aapke showroom pe. Payment unke bank mein block hai, delivery pe release. Per car best price kya doge?"),
+            _say(x, f"{_n(q)} cars together? Nice. I can do {inr(price)} per car, on-road extra.", "", f"{_n(q)} gaadi ek saath? Badhiya. {inr(price)} per car kar dunga, on-road alag."),
+        ]
+    else:
+        lines = [
+            _toli(f"Hi {x.person}, Toli here, the AI buying assistant. Quick one: {n} kitchens, {_n(q)} {u} of {g.name.lower()}, {when}, {drop}. UPI the minute it's checked. Your best rate for the full lot?",
+                  f"Vanakkam {x.person} {HONOUR.get(x.id, 'anna')}, naan Toli, AI buying assistant. Oru quick vishayam: {n} kitchens, {_n(q)} {u} {SPOKEN_TA.get(g.key, g.name.lower())}, {when}, {drop}. Check aanadhum udane UPI. Full lot-ku ungal best rate enna?", x,
+                  hi=f"Namaste {x.person} ji, main Toli. {n} kitchens, {_n(q)} {u} {g.name.lower()}, {when}, {drop}. Check hote hi UPI. Poore lot ka best rate?"),
+            _say(x, f"Full lot, {_n(q)} {u}? Okay, {inr(price)} a {u}.", f"Full lot-a, {_n(q)} {u}? Seri, {u}-kku {inr(price)}.", f"Poora lot, {_n(q)} {u}? Theek hai, {inr(price)} per {u}."),
+        ]
     if x.terms != "upi_reserve":
-        lines.append(_say(x, "But I need 50% cash in advance.", "Aana 50% cash advance-a venum."))
+        lines.append(_say(x, "But I need half in cash first.", "Aana paadhi cash munnadiye venum.", "Lekin aadha cash pehle chahiye."))
     quote = {"seller": x.id, "sellerName": x.name, "person": x.person, "round": 1, "price": price, "terms": x.terms,
              "total": round(price * q, 2), "outcome": "opening", "transcript": lines, "at": _now()}
     p["quotes"][x.id] = quote
@@ -344,24 +440,73 @@ def counter_offer(pool_id: str, seller_id: str) -> dict:
     prev = p["quotes"][x.id]
     ask = benchmark_price(g, q)
     floor = floor_price(x, g, q)
-    u = g.unit
-    lines = [_toli(f"{pool_members(p)} buyers, one delivery, guaranteed payment on proof. Big buyers get {inr(ask)} per {u} at this volume. Can you match it?",
-                   f"{pool_members(p)} buyers, orey delivery, proof-la payment guarantee. Indha volume-ku periya buyers-ku {inr(ask)} per {u} kidaikkudhu. Match panna mudiyumaa?", x)]
+    u, when = g.unit, _when(p)
+    if g.key == "suv":
+        lines = [_toli(f"I hear you, {x.person}. But think about it: {_n(q)} cars in one go, no test-drive chasing, money guaranteed. Fleet buyers get {inr(ask)} at this size. Do that and I'll confirm all {_n(q)} today.",
+                       "", x, hi=f"Samajh rahi hoon {x.person} ji. Par sochiye: ek hi baar mein {_n(q)} gaadi, koi follow-up nahi, payment pakka. Is volume pe fleet buyers ko {inr(ask)} milta hai. Wahi kar dijiye, aaj hi {_n(q)} confirm kar deti hoon.")]
+    else:
+        lines = [_toli(f"Hmm, {x.person}, one route, one truck, money guaranteed on proof, no chasing anyone. Buyers this size pay {inr(ask)}. Can you do that for {when}?",
+                       f"{HONOUR.get(x.id, 'anna').capitalize()}, orey route, orey lorry, proof-la payment guarantee, yaaraiyum chase panna vendaam. Indha size buyers {inr(ask)} dhaan kudukuraanga. {when}-ku adhu panna mudiyumaa?", x,
+                       hi=f"{x.person} ji, ek route, ek truck, proof pe payment pakka. Is size pe {inr(ask)} chalta hai. {when} ke liye ho jayega?")]
     if prev["price"] <= ask:
         price, outcome = prev["price"], "accepted"
-        lines.append(_say(x, "My rate is already there. Done.", "En rate already adhu dhaan. Seri."))
+        lines.append(_say(x, "My rate's already there. Done.", "En rate already adhu dhaan. Seri, done.", "Mera rate pehle se wahi hai. Done."))
     elif ask >= floor:
         price, outcome = ask, "accepted"
-        lines.append(_say(x, f"OK, {inr(ask)} for the full lot. Deal.", f"Seri, full lot-ku {inr(ask)}. Deal."))
+        lines.append(_say(x, f"Alright, alright. {inr(ask)}{' per car' if g.key == 'suv' else ', full lot'}, {when}. Done.", f"Seri seri. {inr(ask)}, full lot, {when}. Done.", f"Theek hai. {inr(ask)} final, {when}. Done."))
     else:
         price, outcome = floor, "countered"
-        lines.append(_say(x, f"Can't go that low. {inr(floor)} is my last.", f"Avlo kammi mudiyaadhu. {inr(floor)} dhaan last."))
+        lines.append(_say(x, f"That's too low for me. {inr(floor)} is my last.", f"Avlo kammi mudiyaadhu. {inr(floor)} dhaan last.", f"Itna nahi ho paayega. {inr(floor)} last hai."))
+    if outcome == "accepted" and g.key == "suv":
+        lines.append(_toli(f"Lovely, thank you {x.person}. I'll send the buyer list and handover slots on WhatsApp.", "", x,
+                           hi=f"Badhiya, shukriya {x.person} ji. Buyer list aur handover slots WhatsApp pe bhej deti hoon."))
+    elif outcome == "accepted":
+        lines.append(_toli(f"Lovely, thank you {x.person}. I'll send the drop list and timings on WhatsApp.", f"Super, nandri {x.person} {HONOUR.get(x.id, 'anna')}. Drop list, timing ellaam WhatsApp-la anuppuren.", x,
+                           hi=f"Badhiya, shukriya {x.person} ji. Drop list aur timing WhatsApp pe bhej deti hoon."))
     quote = {**prev, "round": prev["round"] + 1, "price": price, "total": round(price * q, 2), "outcome": outcome,
              "transcript": prev["transcript"] + lines, "at": _now()}
     p["quotes"][x.id] = quote
     saving = round((g.list_price - price) * q, 2)
     return {"quote": {k: v for k, v in quote.items() if k != "transcript"}, "transcript": lines, "asked": ask,
             "savingVsList": saving, "savingPct": round((g.list_price - price) / g.list_price * 100, 1)}
+
+
+def set_delivery(pool_id: str, buyer_id: str, needed_by: str = "", window: str = "", to: str = "") -> dict:
+    """The buyer picks the delivery day, time window and drop point. Quotes are re-asked because the plan changed."""
+    p, b = _pool(pool_id), _buyer(buyer_id)
+    if b.id not in p["buyers"]:
+        raise ToolError("Join the pool first")
+    if needed_by:
+        if needed_by < date.today().isoformat():
+            raise ToolError(f"{needed_by} has already passed")
+        p["neededBy"] = needed_by
+    d = p.setdefault("delivery", {}).setdefault(b.id, {"to": f"{b.name}, {b.area}", "window": ""})
+    if window:
+        d["window"] = window[:80]
+    if to:
+        d["to"] = to[:160]
+    if p["quotes"] and not p["orderId"]:
+        p["quotes"] = {}
+    return {"pool": pool_view(p), "message": f"Delivery set: {_hdate(p['neededBy'])}{', ' + d['window'] if d['window'] else ''}, to {d['to']}."}
+
+
+def update_availability(seller_id: str, colour: str, units: int, ready_by: str, showroom: str = "") -> dict:
+    """Seller side (dealer's sales agent or broker): how many cars the showroom can hand over, and from when."""
+    x = _seller(seller_id)
+    if "suv" not in x.goods:
+        raise ToolError(f"{x.name} doesn't sell cars")
+    units = int(units)
+    if units < 0 or units > 200:
+        raise ToolError("Units must be between 0 and 200")
+    date.fromisoformat(ready_by)
+    rows = _load().setdefault("availability", [])
+    row = next((r for r in rows if r["seller"] == x.id and r["colour"].lower() == colour.strip().lower()), None)
+    if row is None:
+        row = {"seller": x.id, "showroom": showroom or f"{x.name}, {x.area}", "colour": colour.strip()[:40], "units": units, "readyBy": ready_by}
+        rows.append(row)
+    else:
+        row.update(units=units, readyBy=ready_by, **({"showroom": showroom} if showroom else {}))
+    return {"availability": availability("suv"), "message": f"{x.name}: {units} {colour} ready from {_hdate(ready_by)}. Buyers in the car pool see it now."}
 
 
 def phone_plan(pool_id: str, seller_id: str) -> dict:
@@ -491,7 +636,9 @@ def place_order(pool_id: str, seller_id: str) -> dict:
     o = {"id": oid, "pool": p["id"], "good": g.key, "goodName": g.name, "unit": g.unit, "seller": x.id, "sellerName": x.name,
          "price": q["price"], "qty": pool_qty(p), "total": q["total"], "members": pool_members(p), "buyers": dict(p["buyers"]),
          "listTotal": round(g.list_price * pool_qty(p), 2), "saving": round((g.list_price - q["price"]) * pool_qty(p), 2),
-         "status": "placed", "payment": None, "proof": None, "at": _now()}
+         "status": "placed", "payment": None, "proof": None, "at": _now(),
+         "delivery": {**_plan(p), "to": {bid: v.get("to", "") for bid, v in p.get("delivery", {}).items()},
+                      "windows": {bid: v.get("window", "") for bid, v in p.get("delivery", {}).items()}}}
     _load()["orders"][oid] = o
     p["orderId"], p["status"], p["award"] = oid, "ordered", x.id
     _load()["undo"].append({"kind": "order", "order": oid, "pool": p["id"], "label": f"order {oid} with {x.name}"})
@@ -667,6 +814,8 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "credit_risk_check": credit_risk_check,
     "undo_last": undo_last,
     "record_phone_quote": record_phone_quote,
+    "set_delivery": set_delivery,
+    "update_availability": update_availability,
 }
 
 

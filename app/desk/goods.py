@@ -55,21 +55,22 @@ class Seller:
     terms: str = "upi_reserve"  # payment terms the seller insists on
     km: float = 5.0
     art: str = ""
+    kind: str = "Wholesale trader"  # who Toli is actually talking to: trader, commission agent, dealer's sales agent, broker
 
 
 SELLERS: list[Seller] = [
     Seller("murugan", "Murugan Onion Traders", "Murugan", "Koyambedu", ("onion", "tomato"), {"onion": 9000, "tomato": 5000},
-           ("ta",), 4.6, True, 0.012, 0.30, km=6.2, art="seller-murugan.jpg"),
+           ("ta",), 4.6, True, 0.012, 0.30, km=6.2, art="seller-murugan.jpg", kind="Commission agent, Koyambedu mandi"),
     Seller("selvi", "Selvi Vegetable Mandi", "Selvi", "Koyambedu", ("onion", "tomato"), {"onion": 7000, "tomato": 6000},
-           ("ta", "en"), 4.4, True, -0.022, 0.40, km=6.4, art="seller-selvi.jpg"),
+           ("ta", "en"), 4.4, True, -0.022, 0.40, km=6.4, art="seller-selvi.jpg", kind="Wholesale trader"),
     Seller("royal", "Royal Agro Suppliers", "Ravi", "Madhavaram", ("onion", "rice"), {"onion": 12000, "rice": 400},
-           ("ta", "hi", "en"), 4.1, False, 0.03, 0.35, terms="cash_advance_50", km=11.0, art="seller-royal.jpg"),
+           ("ta", "hi", "en"), 4.1, False, 0.03, 0.35, terms="cash_advance_50", km=11.0, art="seller-royal.jpg", kind="Distributor"),
     Seller("lakshmi", "Lakshmi Oil & Rice Depot", "Lakshmi", "Parrys", ("oil", "rice"), {"oil": 300, "rice": 500},
-           ("ta",), 4.5, True, 0.005, 0.35, km=9.5),
-    Seller("aqua", "AquaHome Appliances", "Prakash", "T. Nagar", ("purifier",), {"purifier": 60}, ("ta", "en"), 4.3, False, 0.004, 0.25, km=4.0, art="seller-appliance.jpg"),
-    Seller("puremax", "PureMax Water Systems", "Kannan", "Velachery", ("purifier",), {"purifier": 40}, ("ta",), 4.5, True, -0.015, 0.30, km=7.5),
-    Seller("speedauto", "Speed Auto Motors", "Arjun", "OMR, Thoraipakkam", ("suv",), {"suv": 20}, ("hi", "en", "ta"), 4.4, False, 0.006, 0.40, km=3.0, art="seller-cardealer.jpg"),
-    Seller("citydrive", "CityDrive Cars", "Farhan", "Guindy", ("suv",), {"suv": 15}, ("hi", "en"), 4.2, False, -0.01, 0.30, km=8.0),
+           ("ta",), 4.5, True, 0.005, 0.35, km=9.5, kind="Wholesale trader"),
+    Seller("aqua", "AquaHome Appliances", "Prakash", "T. Nagar", ("purifier",), {"purifier": 60}, ("ta", "en"), 4.3, False, 0.004, 0.25, km=4.0, art="seller-appliance.jpg", kind="Brand dealer"),
+    Seller("puremax", "PureMax Water Systems", "Kannan", "Velachery", ("purifier",), {"purifier": 40}, ("ta",), 4.5, True, -0.015, 0.30, km=7.5, kind="Sales agent"),
+    Seller("speedauto", "Speed Auto Motors", "Arjun", "OMR, Thoraipakkam", ("suv",), {"suv": 20}, ("hi", "en", "ta"), 4.4, False, 0.006, 0.40, km=3.0, art="seller-cardealer.jpg", kind="Hyundai dealer's sales agent"),
+    Seller("citydrive", "CityDrive Cars", "Farhan", "Guindy", ("suv",), {"suv": 15}, ("hi", "en"), 4.2, False, -0.01, 0.30, km=8.0, kind="Car broker"),
 ]
 SELLER_BY_ID = {s.id: s for s in SELLERS}
 
@@ -116,3 +117,26 @@ OPEN_POOLS = [
     ("pool-purifier-velachery", "purifier", "Velachery", 29, 29.0, "2026-12-15"),
     ("pool-suv-guindy", "suv", "Guindy", 11, 11.0, "2027-01-15"),
 ]
+
+# Cars are not in a godown: the dealer's sales agent or broker updates what the showroom can hand over, and when.
+# (seller id, showroom, colour, units, ready from). Sellers change it from the seller app (update_availability).
+AVAILABILITY = [
+    ("speedauto", "Speed Auto Motors, OMR Thoraipakkam", "Atlas White", 4, "2026-12-18"),
+    ("speedauto", "Speed Auto Motors, OMR Thoraipakkam", "Abyss Black", 3, "2027-01-06"),
+    ("speedauto", "Speed Auto Motors, OMR Thoraipakkam", "Titan Grey", 5, "2027-01-20"),
+    ("citydrive", "CityDrive Cars, Guindy", "Atlas White", 2, "2026-12-22"),
+    ("citydrive", "CityDrive Cars, Guindy", "Fiery Red", 4, "2027-01-12"),
+]
+
+# Who else is in each seeded pool (fictional, shown anonymised: business type and area, never a name or number).
+POOL_MEMBERS = {
+    "onion": [("Biryani centre", "Triplicane", 420), ("Tiffin house", "Kilpauk", 260), ("Residents' society", "Anna Nagar West", 180),
+              ("Kirana shop", "Shenoy Nagar", 150), ("College canteen", "Aminjikarai", 600), ("Wedding caterer", "Purasaiwakkam", 900),
+              ("Mess", "Arumbakkam", 240), ("Hotel kitchen", "Vadapalani", 520)],
+    "tomato": [("Tiffin house", "Kilpauk", 140), ("Mess", "Arumbakkam", 120), ("Kirana shop", "Shenoy Nagar", 90), ("Caterer", "Egmore", 400)],
+    "purifier": [("Flat owner", "Block A", 1), ("Flat owner", "Block B", 1), ("Flat owner", "Block C", 2), ("Clubhouse", "Velachery", 2)],
+    "suv": [("Employee, IT firm", "Guindy", 1), ("Employee, bank", "Guindy", 1), ("Employee, IT firm", "Ekkatuthangal", 1),
+            ("Doctor", "Saidapet", 1), ("Employee, IT firm", "Guindy", 1)],
+    "oil": [("Mess", "Arumbakkam", 6), ("Kirana shop", "Shenoy Nagar", 10)],
+    "rice": [("Mess", "Arumbakkam", 10), ("Hostel", "Kilpauk", 25)],
+}

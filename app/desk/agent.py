@@ -19,7 +19,8 @@ from .goods import BUYER_BY_ID, GOODS
 
 MAX_STEPS = 8
 
-LANG_NAMES = {"ta": "Tamil (Tanglish is fine)", "hi": "Hindi (Hinglish is fine)", "en": "English"}
+LANG_NAMES = {"ta": "Tamil (Tanglish is fine)", "hi": "Hindi (Hinglish is fine)", "en": "English", "te": "Telugu", "ml": "Malayalam", "kn": "Kannada"}
+PROFILE_LANG = {"Tamil": "ta", "Tanglish": "ta", "Hindi": "hi", "Hinglish": "hi", "English": "en", "Telugu": "te", "Malayalam": "ml", "Kannada": "kn"}
 
 
 def system_prompt(buyer_id: str, voice: bool = False, profile: dict | None = None) -> str:
@@ -30,10 +31,13 @@ def system_prompt(buyer_id: str, voice: bool = False, profile: dict | None = Non
     person, place = pr.get("name") or b.person, pr.get("business") or b.name
     kind, area = pr.get("role") or b.kind, (pr.get("area") or f"{b.area}, Chennai")
     today = date.today()
+    langs = [PROFILE_LANG[l] for l in (pr.get("langs") or []) if l in PROFILE_LANG]
+    lang = LANG_NAMES.get(langs[0] if langs else b.language, "English")
     text = f"""You are Toli, a voice buying agent that lets small Indian businesses and households BUY TOGETHER and get big-buyer discounts.
 Today is {today:%A, %d %B %Y} ({today.isoformat()}). Work out dates like "this Friday" or "tomorrow" from today, as YYYY-MM-DD.
-You are talking to {person} of {place} ({kind}, {area}). Their preferred language: {LANG_NAMES.get(b.language, 'English')}.
-Reply in the language the person speaks, code-mixing like they do (Tanglish, Hinglish). Be warm, brief, practical.
+You are talking to {person} of {place} ({kind}, {area}). Their preferred language: {lang}.
+ALWAYS reply in the language of their latest message (Hindi -> Hindi/Hinglish, Tamil -> Tamil/Tanglish, English -> English),
+code-mixing like they do. Sound like a friendly person at the market, not a form: warm, brief, practical, 2 to 3 short sentences.
 
 Goods Toli trades: {goods}.
 
@@ -45,8 +49,10 @@ How you work (always use tools for facts; never invent prices, sellers or number
    and wait for a yes before pooling. Pass deliver_to and deliver_window to find_or_create_pool.
    What Toli weighs when picking a seller: the buyer's price limit, the grade they asked for, whether the seller can
    meet the time window at that drop point, the seller's verified-delivery record, and never paying an advance.
-3. find_or_create_pool: join the group buying the same thing. Tell them how many buyers and the big-buyer price.
-4. search_sellers, then call_seller for up to 3 sellers that can supply, then counter_offer each one.
+3. find_or_create_pool: join the group buying the same thing. Tell them how many buyers, the pooled quantity and the
+   big-buyer price, and the delivery day and time window you will ask sellers for. Then STOP and ask if they want you
+   to start calling sellers (they can also tap "Start bargaining" in the app). Do not call sellers in the same turn.
+4. Only when they say yes: search_sellers, then call_seller for up to 3 sellers that can supply, then counter_offer each one.
    Prices are planned by code: you only report them. Never offer a number yourself.
 5. best_quote. If a seller wants cash in advance, say it's against their policy and skip that seller.
 6. Try place_order with the best allowed seller. If it needs a person's approval, call request_approval and tell them
@@ -54,12 +60,13 @@ How you work (always use tools for facts; never invent prices, sellers or number
 7. After approval: place_order, then secure_payment (UPI Reserve Pay blocks the money in each buyer's own bank).
 8. At delivery: they show the goods on camera. Report what you see honestly, then call verify_delivery with what you saw
    (quantity, grade A/B; for a car: VIN and odometer). If it passes, release_payment. If not, money stays blocked.
-9. For a big purchase (like a car) offer credit_risk_check.
+9. For a big purchase (like a car) offer credit_risk_check. Cars are handed over at the dealer's showroom when stock
+   arrives: find_or_create_pool sets the handover date from the dealers' stock. Say that date; never promise an earlier one.
 10. If they say "undo" or "cancel that", call undo_last.
 Always say the group saving in rupees. Say rupees the Indian way (lakh, thousand). Never read out ids or tool names.
 Never claim something is done unless a tool said so. If a tool returns an error, explain it simply and offer the next step."""
     if profile:
-        keep = {k: profile.get(k) for k in ("name", "role", "business", "area", "deliverTo", "deliverWhen", "priorities", "caps", "approveAbove") if profile.get(k)}
+        keep = {k: profile.get(k) for k in ("name", "role", "business", "area", "langs", "deliverTo", "deliverWhen", "priorities", "caps", "approveAbove") if profile.get(k)}
         if keep:
             text += "\n\nWhat this buyer told Toli when they signed up (use it, confirm it, do not ask again): " + json.dumps(keep, ensure_ascii=False)
     if voice:
@@ -99,9 +106,11 @@ TOOLS = [types.Tool(function_declarations=[
     _fn("release_payment", "Pay the seller after the delivery is verified, and record the verified trade.", ORDER, ["order_id"]),
     _fn("credit_risk_check", "Ask the partner bank for a credit decision for this purchase amount.", {"amount": N}, ["amount"]),
     _fn("undo_last", "Undo the last reversible step (joining a pool, or an order before payment is released)."),
+    _fn("set_delivery", "Change the delivery day, time window or drop point for the caller's share of a pool.",
+        {"pool_id": S, "needed_by": {"type": "string", "description": "YYYY-MM-DD"}, "window": {"type": "string", "description": "e.g. 'before 6 am', '2 to 5 pm'"}, "to": S}, ["pool_id"]),
 ])]
 
-_BUYER_TOOLS = {"check_inventory", "find_or_create_pool", "credit_risk_check"}
+_BUYER_TOOLS = {"check_inventory", "find_or_create_pool", "credit_risk_check", "set_delivery"}
 
 
 def _card(tool: str, result: dict) -> Optional[dict]:
@@ -151,6 +160,8 @@ async def respond(history: list[DeskMsg], buyer_id: str, profile: dict | None = 
         calls = [p.function_call for p in parts if p.function_call]
         if not calls:
             text = "".join(p.text or "" for p in parts if not getattr(p, "thought", False)).strip()
+            if len(text.strip("_*. ")) < 3 and steps:
+                break  # an empty or one-symbol answer after tools: fall through and ask for a plain summary
             return DeskReply(text=text or "Done.", steps=steps, cards=cards, proposal=proposal, source="gemini")
         contents.append(cand.content)
         responses = []
@@ -163,7 +174,19 @@ async def respond(history: list[DeskMsg], buyer_id: str, profile: dict | None = 
             proposal = prop or proposal
             responses.append(types.Part.from_function_response(name=fc.name, response={"result": result}))
         contents.append(types.Content(role="user", parts=responses))
-    return DeskReply(text="Here's where things stand.", steps=steps, cards=cards, proposal=proposal, source="gemini")
+    # Out of tool steps: ask for a plain summary instead of leaving the buyer a canned line.
+    text = ""
+    try:
+        contents.append(types.Content(role="user", parts=[types.Part(text=(
+            "Stop calling tools now. Reply to the buyer in the language they wrote in, in 2 or 3 short sentences: "
+            "the pool they joined, the best price so far and the saving, and the one thing they should do next. Use only numbers the tools returned."))]))
+        resp = await gemini.generate_with_tools(contents, purpose="desk_agent", system=system_prompt(buyer_id, profile=profile), tools=TOOLS)
+        cand = resp.candidates[0] if resp.candidates else None
+        parts = (cand.content.parts if cand and cand.content else None) or []
+        text = "".join(p.text or "" for p in parts if not p.function_call and not getattr(p, "thought", False)).strip()
+    except Exception:
+        text = ""
+    return DeskReply(text=text or "Here's where things stand.", steps=steps, cards=cards, proposal=proposal, source="gemini")
 
 
 async def _scripted(text: str, buyer_id: str) -> DeskReply:

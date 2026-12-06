@@ -5,9 +5,13 @@ export type Quote = { seller: string; sellerName: string; person: string; round:
 export type Pool = {
   id: string; good: string; goodName: string; unit: string; area: string; neededBy: string; status: string;
   delivery?: Record<string, { to: string; window: string }>;
+  orders?: PoolOrder[]; match?: string[]; plan?: DeliveryPlan; availability?: Stock[];
   members: number; qty: number; buyers: Record<string, number>; listPrice: number; benchmarkPrice: number; tierDiscount: number;
   quotes: Quote[]; award: string | null; approval: string | null; orderId: string | null;
 };
+export type PoolOrder = { who: string; area: string; qty: number; neededBy: string; window: string; km: number };
+export type DeliveryPlan = { date: string; dateLabel: string; window: string; drops: number };
+export type Stock = { seller: string; sellerName: string; kind: string; showroom: string; colour: string; units: number; readyBy: string };
 export type Approval = { id: string; pool: string; seller: string; sellerName: string; price: number; total: number; terms: string; issues: string[]; reason: string; status: "pending" | "approved" | "rejected"; approver: string; at: string };
 export type Check = { check: string; ok: boolean; seen: unknown };
 export type Order = {
@@ -15,10 +19,11 @@ export type Order = {
   buyers: Record<string, number>; listTotal: number; saving: number; status: string;
   payment: null | { rail: string; status: string; shares: { buyer: string; amount: number; mandate: string }[]; othersBlocked: number; at: string };
   proof: null | { ok: boolean; checks: Check[]; notes: string; at: string };
+  delivery?: DeliveryPlan & { to: Record<string, string>; windows: Record<string, string> };
 };
 export type LogEntry = { id: string; at: string; tool: string; args: Record<string, unknown>; summary: string; ms: number; ok: boolean; actor: string; by?: string };
 export type Buyer = { id: string; name: string; person: string; kind: string; area: string; language: string; art: string };
-export type Seller = { id: string; name: string; person: string; area: string; goods: string[]; languages: string[]; rating: number; phoneOnly: boolean; km: number; terms: string; art: string };
+export type Seller = { id: string; name: string; person: string; area: string; goods: string[]; languages: string[]; rating: number; phoneOnly: boolean; km: number; terms: string; art: string; kind?: string };
 export type Good = { key: string; name: string; nameTa: string; unit: string; listPrice: number; art: string; tiers?: [number, number][] };
 export type DeskState = {
   pools: Pool[]; orders: Order[]; approvals: Approval[]; stock: Record<string, Record<string, number>>; ledger: any[]; log: LogEntry[];
@@ -149,4 +154,6 @@ export const TOOL_LABEL: Record<string, string> = {
   release_payment: "Released payment",
   credit_risk_check: "Credit check",
   undo_last: "Undo",
+  set_delivery: "Set delivery",
+  update_availability: "Updated stock",
 };

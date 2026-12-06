@@ -158,3 +158,37 @@ def test_google_pay_test_token_holds_the_order():
     pay = e.snapshot()["orders"][o["id"]]["payment"] if isinstance(e.snapshot()["orders"], dict) else next(x for x in e.snapshot()["orders"] if x["id"] == o["id"])["payment"]
     assert pay["status"] == "blocked" and pay["rail"].startswith("Google Pay (TEST)") and "1111" in pay["rail"]
     assert c.post("/api/desk/pay/googlepay", json={"order_id": o["id"], "paymentData": pd}).status_code == 409
+
+
+def test_delivery_day_window_and_place_reach_the_call_and_order():
+    from datetime import date, timedelta
+    pid = onion_pool()
+    day = (date.today() + timedelta(days=3)).isoformat()
+    r = ok("set_delivery", pool_id=pid, buyer_id="annapoorna", needed_by=day, window="before 6 am", to="Mint Street back gate")
+    assert r["pool"]["plan"]["window"] == "before 6 am" and r["pool"]["plan"]["date"] == day
+    call = ok("call_seller", pool_id=pid, seller_id="murugan")
+    first = call["transcript"][0]
+    assert "before 6 am" in first["en"] and e._hdate(day) in first["en"]  # Toli says the day, window and drops
+    assert first["lang"] == "ta"
+    assert no("set_delivery", pool_id=pid, buyer_id="annapoorna", needed_by="2020-01-01")
+
+
+def test_pool_shows_anonymised_orders_and_match_rules():
+    v = e.pool_view(e._pool(onion_pool()))
+    assert v["orders"] and all({"who", "area", "qty", "km"} <= set(o) for o in v["orders"])
+    assert sum(o["qty"] for o in v["orders"]) <= v["qty"]
+    assert any("truck route" in m for m in v["match"])
+
+
+def test_car_availability_sets_the_handover_date_and_seller_kinds():
+    av = e.availability("suv")
+    assert av[0]["readyBy"] <= av[-1]["readyBy"]
+    r = ok("update_availability", seller_id="speedauto", colour="Atlas White", units=6, ready_by="2026-12-28")
+    assert any(a["units"] == 6 and a["readyBy"] == "2026-12-28" for a in r["availability"])
+    assert no("update_availability", seller_id="murugan", colour="x", units=1, ready_by="2026-12-28")
+    p = ok("find_or_create_pool", buyer_id="techpark", good="suv", qty=1)["pool"]
+    assert p["availability"] and p["neededBy"] >= __import__("datetime").date.today().isoformat()
+    call = ok("call_seller", pool_id=p["id"], seller_id="speedauto")
+    assert call["transcript"][0]["lang"] == "hi"
+    kinds = {x["id"]: x["kind"] for x in e.snapshot()["sellers"]}
+    assert "sales agent" in kinds["speedauto"] and "Commission agent" in kinds["murugan"]

@@ -7,7 +7,10 @@ import { goodOf, sellerOf, useFg } from "../store";
 import { useSellerProfile } from "./SellOnboard";
 import { Bubble, Chip, Field, Grid, Head, Ic, ph, Screen, SELL_NAV, Stat } from "../ui";
 
-const SELLER = "murugan";
+// Which seller this screen acts as: Murugan (commission agent, onions) or Arjun (Hyundai dealer's sales agent, cars).
+const SELLER = localStorage.getItem("toli-seller-as") || "murugan";
+const SELLER_AS: Record<string, string> = { "Murugan · commission agent": "murugan", "Arjun · dealer’s sales agent": "speedauto", "Farhan · car broker": "citydrive" };
+const actAs = (label: string) => { localStorage.setItem("toli-seller-as", SELLER_AS[label] ?? "murugan"); location.reload(); };
 const kg = (n: number, unit = "kg") => `${Math.round(n).toLocaleString("en-IN")} ${units(unit, n)}`;
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 
@@ -22,7 +25,38 @@ const STATUS: Record<string, [string, string]> = {
   placed: ["Waiting for buyers’ money", "wnb"], paid_blocked: ["Money blocked · load the truck", "okb"], verified: ["Photo passed · payout soon", "okb"],
   disputed: ["Photo did not pass", "bdb"], settled: ["Paid", "okb"], cancelled: ["Cancelled", "bdb"],
 };
-const Who = ({ s }: { s: string }) => <Field icon="store" label="Seller" value={s} />;
+const Who = ({ s }: { s: string }) => <Field icon="store" label="Seller" value={s} options={Object.keys(SELLER_AS)} onPick={actAs} />;
+
+/** Cars: the dealer's sales agent or broker keeps the showroom's handover stock current. Buyers in the car pool see it live. */
+function StockCard() {
+  const { state, tool, say } = useFg();
+  const rows = (state?.pools.find((p) => p.good === "suv")?.availability ?? []).filter((a) => a.seller === SELLER);
+  const [colour, setColour] = useState(rows[0]?.colour ?? "Atlas White");
+  const [n, setN] = useState(String(rows[0]?.units ?? 4));
+  const [day, setDay] = useState(rows[0]?.readyBy ?? "");
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try { const r = await tool("update_availability", { seller_id: SELLER, colour, units: Number(n), ready_by: day }); say(r.ok ? "Stock updated. Buyers see it now." : r.summary); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card" data-mark="stock">
+      <Head t="Showroom stock you can hand over" right={<Chip cls="okb">Buyers see this</Chip>} />
+      {rows.map((a) => (
+        <div key={a.colour} className="row" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 14, gap: 10 }}>
+          <b style={{ flex: 1.2 }}>{a.colour}</b><b className="mono" style={{ flex: 0.5 }}>{a.units} cars</b><span className="mono mt" style={{ flex: 1, textAlign: "right" }}>ready {new Date(a.readyBy + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</span>
+        </div>
+      ))}
+      <form className="row" style={{ gap: 8, marginTop: 14, flexWrap: "wrap" }} onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <select value={colour} onChange={(e) => setColour(e.target.value)} aria-label="Colour" style={{ flex: 1.2 }}>{["Atlas White", "Abyss Black", "Titan Grey", "Fiery Red"].map((c) => <option key={c}>{c}</option>)}</select>
+        <input type="number" min={0} max={200} value={n} onChange={(e) => setN(e.target.value)} aria-label="Cars" style={{ flex: 0.5 }} data-mark="units" />
+        <input type="date" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Ready from" style={{ flex: 1 }} data-mark="ready" />
+        <button className="btn" disabled={busy || !day} data-mark="update">Update stock</button>
+      </form>
+      <p className="fgNote" style={{ margin: "10px 0 0" }}>Toli books every buyer in the pool the earliest date your stock allows. More cars ready sooner = a bigger pool and a fleet price for you.</p>
+    </div>
+  );
+}
 const Empty = ({ t, d }: { t: string; d: string }) => <div className="card" style={{ maxWidth: 560 }}><Head t={t} /><p className="mt" style={{ margin: 0 }}>{d}</p></div>;
 
 // ================================================================ S1 seller home
@@ -32,8 +66,8 @@ export function SellerHome() {
   const due = orders.filter((o) => o.payment?.status === "blocked").reduce((s, o) => s + o.total, 0);
   const [mine] = useSellerProfile();
   return (
-    <Screen ghost={`Vanakkam, ${mine.name.split(" ")[0] || "Murugan"}`} photo="farmer" gs={78} nav={SELL_NAV} active="home" who="murugan" home="/seller"
-      tab={<><Who s={mine.business || mine.represents || me?.name || "Murugan Onion Traders"} /><Field icon="pin" label="Market" value={mine.area || me?.area || "Koyambedu"} /><Field icon="phone" label="Reached by" value="Phone call" /></>}>
+    <Screen ghost={SELLER === "murugan" ? `Vanakkam, ${mine.name.split(" ")[0] || "Murugan"}` : `Namaste, ${me?.person ?? "Arjun"}`} photo={SELLER === "murugan" ? "farmer" : "cars/creta-hero.jpg"} gs={78} nav={SELL_NAV} active="home" who={SELLER === "murugan" ? "murugan" : "dealer"} home="/seller"
+      tab={<><Who s={SELLER === "murugan" ? mine.business || mine.represents || me?.name || "Murugan Onion Traders" : me?.name ?? ""} /><Field icon="users" label="You are" value={me?.kind ?? "Seller"} /><Field icon="pin" label="Market" value={SELLER === "murugan" ? mine.area || me?.area || "Koyambedu" : me?.area ?? ""} /></>}>
       {!state ? <div className="card">Loading…</div> : (
         <Grid cols="1.3fr 1fr">
           <div className="card">
@@ -43,16 +77,17 @@ export function SellerHome() {
               const q = [...p.quotes].reverse().find((x) => x.seller === SELLER);
               return (
                 <Link key={p.id} to="/seller/request" className="row" style={{ gap: 14, padding: 12, borderRadius: 24, background: "var(--in)", marginTop: 10 }}>
-                  <img src={ph(p.good === "onion" ? "onion" : "veg")} alt="" style={{ width: 70, height: 70, borderRadius: 18, objectFit: "cover" }} />
+                  <img src={ph(p.good === "onion" ? "onion" : p.good === "suv" ? "cars/creta.jpg" : "veg")} alt="" style={{ width: 70, height: 70, borderRadius: 18, objectFit: "cover" }} />
                   <span style={{ flex: 1 }}>
                     <span className="row sb"><b>{p.goodName} · {kg(p.qty, p.unit)}</b><Chip cls={q ? (q.outcome === "accepted" ? "okb" : "wnb") : ""}>{q ? (q.outcome === "accepted" ? "Deal agreed" : `Quoted ${unitRs(q.price)}`) : "New"}</Chip></span>
-                    <span className="mt" style={{ fontSize: 12 }}>{p.members} kitchens in {p.area} · by {p.neededBy}</span>
+                    <span className="mt" style={{ fontSize: 12 }}>{p.members} {p.good === "suv" ? "buyers" : "kitchens"} in {p.area} · {p.plan?.dateLabel}{p.plan?.window ? `, ${p.plan.window}` : ""}</span>
                   </span>
                 </Link>
               );
             })}
           </div>
           <div>
+            {me?.goods.includes("suv") && <div style={{ marginBottom: 16 }}><StockCard /></div>}
             <div className="card" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
               <Stat v={rs(Math.round(due))} l="Blocked for you, waiting on proof" />
               <Stat v={rs(Math.round(paid))} l="Paid to you" cls="ok" />
@@ -78,7 +113,7 @@ export function SellerRequest() {
   const g = p ? goodOf(state, p.good) : undefined;
   return (
     <Screen ghost="One Call, Big Order" photo="market" gs={78} nav={SELL_NAV} active="basket" who="murugan" home="/seller"
-      tab={p ? <><Field icon="basket" label="Goods" value={p.goodName} /><Field icon="users" label="Kitchens" value={String(p.members)} /><Field icon="truck" label="Deliver by" value={p.neededBy} /></> : undefined}>
+      tab={p ? <><Field icon="basket" label="Goods" value={p.goodName} /><Field icon="users" label="Kitchens" value={String(p.members)} /><Field icon="truck" label="Deliver" value={`${p.plan?.dateLabel ?? p.neededBy}${p.plan?.window ? `, ${p.plan.window}` : ""}`} /></> : undefined}>
       {!state ? <div className="card">Loading…</div> : !p ? <Empty t="No request yet" d="When kitchens pool an order for your goods, it shows here." /> : (
         <Grid cols="1fr 1.2fr">
           <div className="card">
@@ -96,7 +131,7 @@ export function SellerRequest() {
             <Head t="Your call with Toli" right={qs.length ? <Chip cls={qs[qs.length - 1].outcome === "accepted" ? "okb" : "wnb"}>{qs[qs.length - 1].outcome === "accepted" ? `Agreed ${unitRs(qs[qs.length - 1].price)}` : `Last ${unitRs(qs[qs.length - 1].price)}`}</Chip> : undefined} />
             {!qs.length && <p className="mt" style={{ margin: 0 }}>Toli hasn’t called you about this pool yet. The buyer starts the calls from their app.</p>}
             <div className="fgScroll" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {qs.flatMap((q) => q.transcript).map((l, i) => <Bubble key={i} who={l.who === "toli" ? "Toli (AI)" : me?.person ?? "Murugan"} me={l.who !== "toli"} text={l.text} sub={l.en !== l.text ? l.en : undefined} />)}
+              {qs.flatMap((q) => q.transcript).map((l, i) => <Bubble key={i} who={l.who.toLowerCase() === "toli" ? "Toli (AI)" : me?.person ?? "Murugan"} me={l.who.toLowerCase() !== "toli"} text={l.text} sub={l.en !== l.text ? l.en : undefined} />)}
             </div>
             <p className="fgNote" style={{ marginTop: 12 }}>Transcript from the Toli desk. Calls are recorded and kept 90 days to settle disputes.</p>
           </div>

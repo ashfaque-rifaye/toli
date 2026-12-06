@@ -1,6 +1,7 @@
 // Voice-first buyer onboarding: after the code, Toli chats with the buyer and fills their profile as they talk.
 // Then a review screen shows everything it heard, editable, plus the paperwork Toli never asks by voice (GSTIN).
 import { useEffect, useRef, useState } from "react";
+import { placeLabel, usePlace } from "../locate";
 import { ai, type OnboardHeard } from "../../desk/api";
 import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
 import { useFlowNav } from "../flow";
@@ -66,6 +67,9 @@ export function TalkOnboard() {
   const canListen = sttSupported();
 
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [lines, busy, heard]);
+  // Location is detected from the phone (nearest market area, kept on the device), so nobody has to say it.
+  const [place] = usePlace();
+  useEffect(() => { if (place && !profRef.current.area) { save({ area: placeLabel(place) }); setFresh(["area"]); window.setTimeout(() => setFresh([]), 1600); } }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { alive.current = true; ask([]); return () => { alive.current = false; stop.current?.(); stopSpeaking(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function ask(history: Line[]) {
@@ -144,7 +148,7 @@ export function TalkOnboard() {
           <F k="name" label="Name" v={prof.name} />
           <F k="role" label="Buying for" v={prof.role} />
           <F k="business" label="Place" v={prof.business} />
-          <F k="area" label="Area" v={prof.area} />
+          <F k="area" label={place && prof.area === placeLabel(place) ? "Area · detected" : "Area"} v={prof.area} />
           <F k="buys" label="Buys" v={prof.buys.length ? prof.buys.join(", ") : ""} />
           <F k="deliverTo" label="Deliver to" v={prof.deliverTo} />
           <F k="deliverWhen" label="Deliver when" v={prof.deliverWhen} />

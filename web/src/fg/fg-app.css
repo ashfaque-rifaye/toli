@@ -677,3 +677,153 @@ html:has(.fg) { scroll-behavior: smooth; }
 @keyframes fgSphereBeat { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.06); } }
 .fg :is(a, button, .fgOrbBtn):hover .fgOrb.gl canvas { filter: brightness(1.12) saturate(1.1); }
 @media (prefers-reduced-motion: reduce) { .fg .fgOrb.gl.live canvas { animation: none; } }
+
+/* Entry intro: the 3D logo film on a matching deep-plum stage, then a fade into the app */
+.fgSplash{position:fixed;inset:0;z-index:9999;background:#1D0D38;display:grid;place-items:center;cursor:pointer;
+  transition:opacity .45s ease, transform .45s ease, filter .45s ease}
+.fgSplash video{width:min(100vw,177.78vh);height:auto;max-height:100vh;display:block;object-fit:contain;background:#1D0D38}
+.fgSplash.out{opacity:0;transform:scale(1.04);filter:blur(6px);pointer-events:none}
+.fgSplashTag{position:absolute;left:0;right:0;bottom:calc(50% - min(28vw,15.5vh) - 64px);margin:0;text-align:center;
+  font:500 clamp(18px,2.2vw,30px)/1.2 Urbanist,system-ui,sans-serif;letter-spacing:-.01em;color:#F6EEFF;
+  opacity:0;transform:translateY(14px);transition:opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1)}
+.fgSplashTag i{font-family:"Instrument Serif",serif;font-weight:400;font-size:1.12em;
+  background:linear-gradient(90deg,#FF2A7F,#FF7417);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.08em}
+.fgSplash.tag .fgSplashTag,.fgSplash.out .fgSplashTag{opacity:1;transform:none}
+.fgSplashSkip{position:absolute;right:22px;bottom:calc(18px + env(safe-area-inset-bottom));font:500 12px/1 Inter,system-ui,sans-serif;
+  letter-spacing:.06em;text-transform:uppercase;color:rgba(246,238,255,.45)}
+.fgSplash.still video{display:none}
+.fgSplash.still{background:#1D0D38 url(/intro/toli-intro-last.jpg) center/contain no-repeat}
+
+/* ---- 7 Dec: delivery picker, pool discovery, live camera ---- */
+.fg .fgChips { gap: 8px; flex-wrap: wrap; }
+.fg .fgChips .chip { border: 0; cursor: pointer; font: inherit; font-size: 13px; }
+.fg .fgChips .chip.on { background: var(--ac); color: var(--aci); }
+.fg .fgChips .chip:disabled { opacity: .6; }
+.fg .fgLoc { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: var(--okb); color: var(--ok); letter-spacing: .02em; text-transform: none; }
+.fg .fgLoc i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: fgBlink 1.4s ease-in-out infinite; }
+.fg .fgThreadNeed { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; max-height: 300px; min-height: 120px; }
+.fg .fgDeliv input { min-height: 42px; }
+.fg .fgPulse { animation: fgPulseDot 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes fgPulseDot { 50% { transform: scale(1.35); opacity: .75; } }
+@keyframes fgBlink { 50% { opacity: .3; } }
+.fg .fgRule, .fg .fgIn { animation: fgRise .5s cubic-bezier(.2, .9, .2, 1) both; }
+@keyframes fgRise { from { opacity: 0; transform: translateY(8px); } }
+.fg .chip.live i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #E5484D; margin-right: 6px; animation: fgBlink 1s infinite; }
+.fg .fgFinder { position: absolute; inset: 14% 12%; pointer-events: none; }
+.fg .fgFinder i { position: absolute; width: 34px; height: 34px; border: 3px solid #fff; }
+.fg .fgFinder i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
+.fg .fgFinder i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
+.fg .fgFinder i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
+.fg .fgFinder i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+.fg .fgShutter { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,.25); cursor: pointer; padding: 0; }
+.fg .fgShutter i { display: block; width: 54px; height: 54px; margin: 5px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.fg .fgShutter:active i { transform: scale(.85); }
+
+/* The rail never covers the nav: the frame grows tall enough for nav + rail (--railMin, set per screen from the nav's length). */
+@media (min-width: 901px) {
+  .fg .fgFrame { min-height: max(calc(100vh - 68px), var(--railMin, 0px)); }
+  .fg .fgHomeHero { min-height: max(820px, var(--railMin, 0px)); }
+}
+
+/* Signed-in vs signed-out, at a glance */
+.fg .fgMe { position: relative; display: inline-block; }
+.fg .fgMe i { position: absolute; right: 1px; bottom: 1px; width: 13px; height: 13px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px var(--s); }
+.fg .rb.fgSignIn { background: var(--ac); color: var(--aci); }
+
+/* Sign in / Signed in · Sign out: always visible, top of the frame */
+.fg .fgAuth { position: absolute; top: 86px; right: 24px; z-index: 5; height: 56px; padding: 0 18px; gap: 10px; font-size: 15px; font-weight: 700; }
+.fg .fgAuth.fgAuthHome { top: 90px; right: 78px; }
+@media (min-width: 901px) { .fg .fgAiBadge { top: 156px; } }
+.fg .fgAuthOut { background: var(--ac); color: var(--aci); }
+.fg .fgAuthIn { padding: 0 6px 0 16px; }
+.fg .fgAuthDot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, .2); flex: none; }
+.fg .fgAuthWho { font-weight: 600; white-space: nowrap; }
+.fg .fgAuthIn button { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--ink); color: var(--s); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+@media (max-width: 900px) {
+  .fg.fg .fgAuth { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 128px; height: 50px; z-index: 58; font-size: 14px; padding: 0 14px;
+    background: color-mix(in srgb, var(--s) 80%, transparent); backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6); border: 1px solid var(--glb); }
+  .fg.fg .fgAuthOut { background: var(--ac); color: var(--aci); }
+  .fg.fg .fgAuthIn { padding: 0 4px 0 12px; }
+  .fg.fg .fgAuthWho { display: none; }
+  .fg.fg .fgAuthIn button { height: 40px; padding: 0 12px; }
+  .fg.fg .fgAuth.fgAuthHome { top: 70px; right: 12px; }
+}
+
+/* Snap-style pool map: glowing heat bubbles, tap for what is pooling there */
+.fg .fgSnapVeil { position: absolute; inset: 0; background: radial-gradient(circle at 50% 48%, transparent 40%, color-mix(in srgb, var(--s) 35%, transparent)); pointer-events: none; }
+.fg .fgHeat { position: absolute; transform: translate(-50%, -50%); border: 0; padding: 0; border-radius: 50%; cursor: pointer; z-index: 2; display: grid; place-items: center;
+  background: radial-gradient(circle, rgba(255, 42, 127, calc(.55 * var(--heat))) 0%, rgba(255, 116, 23, calc(.42 * var(--heat))) 38%, rgba(255, 196, 0, calc(.22 * var(--heat))) 60%, transparent 72%);
+  animation: heatPulse 3.2s ease-in-out infinite; transition: transform .2s ease; }
+.fg .fgHeat:hover, .fg .fgHeat.on { transform: translate(-50%, -50%) scale(1.12); }
+.fg .fgHeat.me { outline: 2px dashed rgba(91, 43, 181, .45); outline-offset: -8px; }
+.fg .fgHeatCore { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 999px; display: grid; place-items: center; background: #fff; color: #1D0D38; font-weight: 800; font-size: 14px;
+  box-shadow: 0 0 0 3px rgba(255, 42, 127, .9), 0 6px 18px rgba(255, 42, 127, .45); }
+.fg .fgHeatName { position: absolute; top: calc(50% + 22px); white-space: nowrap; font-size: 11px; font-weight: 800; color: #1D0D38; background: rgba(255, 255, 255, .88); padding: 2px 8px; border-radius: 99px; }
+.fg .fgHeatSheet { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; padding: 12px 14px; border-radius: 20px; background: color-mix(in srgb, var(--s) 92%, transparent); }
+@keyframes heatPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.18) saturate(1.2); } }
+@media (prefers-reduced-motion: reduce) { .fg .fgHeat { animation: none; } }
+
+/* Back: always visible on deeper screens */
+.fg .fgBackBtn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px 0 12px; margin: 0 0 14px; border-radius: 999px; border: 0; cursor: pointer;
+  background: var(--s); color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; box-shadow: 0 6px 18px -10px rgba(20, 14, 70, .45); position: relative; z-index: 3; }
+.fg .fgBackBtn:hover { background: var(--acs); }
+
+/* ---------------------------------------------------------------- 6 Dec: edge to edge, thin frosted frame, glass everywhere
+   The frame fills the window like a normal web page (no empty side margins); its edge is a thin frosted-glass line
+   in light mode too, and every bar, tab, pill and chip is frosted glass. */
+.fg.fgPage { padding: 10px 12px 16px; }
+.fg .fgWrap { max-width: none; }
+@media (min-width: 1200px) { .fg .fgWrap { padding-inline: 0; } }
+.fg .frame { border-width: 3px; background-clip: padding-box; }
+.fg .fgFrame { min-height: max(calc(100vh - 26px), var(--railMin, 0px)); }
+.fg[data-theme="light"] {
+  --s: rgba(246, 245, 251, .66);
+  --rb: rgba(255, 255, 255, .55);
+}
+.fg[data-theme="light"] .frame { border-color: rgba(255, 255, 255, .7); box-shadow: 0 0 0 1px rgba(255, 255, 255, .35), var(--sh); }
+.fg .pill, .fg .tab, .fg .rail, .fg .nav, .fg .chip, .fg .fgBackBtn, .fg .fgAuth, .fg .rb, .fg .fgBottomNav {
+  backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
+}
+.fg[data-theme="light"] .pill, .fg[data-theme="light"] .tab, .fg[data-theme="light"] .rail, .fg[data-theme="light"] .fgBackBtn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 10px 30px -18px rgba(20, 14, 70, .35) !important;
+}
+.fg[data-theme="light"] .rail { border-top: 1px solid rgba(255, 255, 255, .7); }
+@media (min-width: 901px) { .fg .fgHomeHero { height: calc(100vh - 26px); max-height: none; } }
+
+/* Guide: tour offer, idle nudge, spotlight */
+.fgGuide { position: fixed; inset: 0; pointer-events: none; z-index: 200; background: none; min-height: 0; padding: 0; }
+.fgGuide > * { pointer-events: auto; }
+.fgGuide .fgGuideOffer { position: fixed; right: 24px; bottom: 96px; width: min(360px, calc(100vw - 32px)); display: flex; gap: 12px; padding: 16px 18px; border-radius: 24px;
+  background: color-mix(in srgb, var(--s) 88%, transparent); color: var(--ink); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  border: 1px solid var(--glb); box-shadow: 0 24px 60px -24px rgba(20, 14, 70, .5); animation: rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.fgGuide .fgGuideOffer img { width: 44px; height: 44px; object-fit: contain; flex: none; }
+.fgGuide .fgGuideOffer b { display: block; font-size: 16px; }
+.fgGuide .fgGuideOffer span { display: block; font-size: 14px; line-height: 1.4; color: var(--mt); margin-top: 2px; }
+.fgGuide .btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+.fgGuide .fgGuideGhost { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fgGuide .fgGuideSpot { position: fixed; border-radius: 22px; box-shadow: 0 0 0 9999px rgba(12, 8, 34, .55), 0 0 0 3px #ff2a7f; transition: all .35s cubic-bezier(.2,.8,.2,1); pointer-events: none; }
+.fgGuide .fgGuideTip { position: fixed; width: 340px; padding: 16px 18px; border-radius: 22px; background: var(--card, #fff); color: var(--ink); box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .5); }
+.fg[data-theme="light"].fgGuide .fgGuideTip { background: #fff; }
+.fgGuide .fgGuideTip b { display: block; font-size: 17px; margin-top: 2px; }
+.fgGuide .fgGuideTip p { margin: 6px 0 14px; font-size: 14px; line-height: 1.45; color: var(--mt); }
+.fgGuide .fgGuideCount { font-size: 12px; font-weight: 800; color: #ff2a7f; letter-spacing: .5px; }
+@media (max-width: 900px) { .fgGuide .fgGuideOffer { right: 12px; bottom: 100px; } .fgGuide .fgGuideTip { width: calc(100vw - 24px); left: 12px !important; } }
+
+/* iOS-style light glass: clearer panes, stronger blur and saturation, hairline light edges */
+.fg[data-theme="light"] {
+  --s: rgba(250, 249, 255, .46);
+  --rb: rgba(255, 255, 255, .34);
+  --g1: rgba(255, 255, 255, .40); --g2: rgba(250, 248, 255, .16); --gb: rgba(255, 255, 255, .58); --gh: rgba(255, 255, 255, .9);
+  --gfield: rgba(255, 255, 255, .42); --gin: rgba(255, 255, 255, .3);
+}
+.fg[data-theme="light"] .nav.gl, .fg[data-theme="light"] .fgDockBar {
+  background: linear-gradient(165deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .12)) !important;
+  border: 1px solid rgba(255, 255, 255, .6) !important;
+  backdrop-filter: blur(30px) saturate(1.9) !important; -webkit-backdrop-filter: blur(30px) saturate(1.9) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(255, 255, 255, .25), 0 14px 34px -16px rgba(20, 14, 70, .4) !important;
+}
+.fg[data-theme="light"] .rb:not(.on) { background: rgba(255, 255, 255, .34) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .8), inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.fg[data-theme="light"] .card { backdrop-filter: blur(34px) saturate(1.9); -webkit-backdrop-filter: blur(34px) saturate(1.9); }
+.fg[data-theme="light"] .pill, .fg[data-theme="light"] .tab, .fg[data-theme="light"] .rail, .fg[data-theme="light"] .chip {
+  backdrop-filter: blur(30px) saturate(1.9); -webkit-backdrop-filter: blur(30px) saturate(1.9);
+}

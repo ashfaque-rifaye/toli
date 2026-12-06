@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Link, useParams } from "react-router-dom";
 import { listen, sttSupported } from "../../voice";
 import { Home } from "./Home";
-import { useFg } from "../store";
+import { signIn, useFg } from "../store";
 import { Ic, Logo, Page, ph, VID, Wave } from "../ui";
 import { AiTag, Orb, REF_PRICE, ROLE_ITEMS, ROLE_LOOKING, ROLE_PHOTO, Sparkle, useProfile } from "../kit";
 import { ai } from "../../desk/api";
@@ -102,17 +102,20 @@ export function Code() {
   return (
     <Auth photo={seller ? "farmer" : "neighbours"} pos="center 55%" step={1} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back={seller ? "/sell" : "/signin"} {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
       <H2 t="Enter the code" s={<>Sent to your mobile. <Link to={seller ? "/sell" : "/signin"} className="ac" style={{ fontWeight: 700 }}>Change number</Link></>} />
+      <p className="fgDemoNote" role="note" style={{ margin: "0 0 16px", padding: "12px 16px", borderRadius: 16, background: "var(--acs)", color: "var(--ink)", fontSize: 15, fontWeight: 700, lineHeight: 1.4 }}>
+        For demo: type any six-digit number to proceed.
+      </p>
       <div className="row" style={{ gap: 10 }}>
         {d.map((x, i) => (
           <input key={i} ref={(el) => { refs.current[i] = el; }} aria-label={`Digit ${i + 1}`} inputMode="numeric" autoComplete={i ? "off" : "one-time-code"} maxLength={1} value={x}
             onPaste={(e) => { const v = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6); if (v.length > 1) { e.preventDefault(); setD((c) => c.map((y, j) => v[j] ?? y)); refs.current[Math.min(5, v.length)]?.focus(); } }}
             onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(-1); setD((c) => c.map((y, j) => (j === i ? v : y))); if (v) refs.current[i + 1]?.focus(); }}
-            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) nav(talkAt); }}
+            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) { signIn(seller ? "seller" : "buyer"); nav(talkAt); } }}
             style={{ width: 58, height: 72, textAlign: "center", fontSize: 30, fontWeight: 700, padding: 0 }} />
         ))}
       </div>
       <p className="row mt" style={{ gap: 8, fontSize: 14, margin: "18px 0 0" }}><Ic n="clock" s={16} />{t ? `Resend in 0:${String(t).padStart(2, "0")}` : <button className="ac" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer" }} onClick={() => setT(30)}>Resend the code</button>}</p>
-      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => nav(talkAt)}>Verify <Ic n="arrow" s={17} /></button>
+      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => { signIn(seller ? "seller" : "buyer"); nav(talkAt); }}>Verify <Ic n="arrow" s={17} /></button>
       <div className="card" style={{ marginTop: 26, borderRadius: 24, padding: "20px 22px" }}>
         <div className="row" style={{ alignItems: "flex-start" }}>
           <span className="rb on" style={{ width: 42, height: 42 }}><Ic n="phone" s={18} /></span>

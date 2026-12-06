@@ -3,6 +3,7 @@
 // (brokers, commission agents, sales executives). Toli learns which, whom they represent, what and how much they
 // supply, and where. GSTIN, FSSAI and the payout UPI ID are typed on the review screen, never asked by voice.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { placeLabel, usePlace } from "../locate";
 import { Navigate } from "react-router-dom";
 import { ai, type SellerHeard } from "../../desk/api";
 import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
@@ -88,6 +89,9 @@ export function SellTalk() {
   const canListen = sttSupported();
 
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [lines, busy, heard]);
+  // Location is detected from the phone (nearest market area, kept on the device), so nobody has to say it.
+  const [place] = usePlace();
+  useEffect(() => { if (place && !profRef.current.area) { save({ area: placeLabel(place) }); setFresh(["area"]); window.setTimeout(() => setFresh([]), 1600); } }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { alive.current = true; ask([]); return () => { alive.current = false; stop.current?.(); stopSpeaking(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function ask(history: Line[]) {
@@ -162,7 +166,7 @@ export function SellTalk() {
           <F k="kind" label="Sells as" v={prof.kind} />
           {agent ? <F k="represents" label="Sells for" v={prof.represents} /> : <F k="business" label="Firm" v={prof.business} />}
           {agent ? <F k="commission" label="Commission" v={prof.commission} /> : <F k="delivery" label="Delivery" v={prof.delivery} />}
-          <F k="area" label="Based in" v={prof.area} />
+          <F k="area" label={place && prof.area === placeLabel(place) ? "Based in · detected" : "Based in"} v={prof.area} />
           <F k="reach" label="Delivers to" v={prof.reach} />
           <F k="sells" label="Sells" v={prof.sells.join(", ")} />
           <F k="capacity" label="Can supply" v={[prof.capacity, prof.minOrder && `min ${prof.minOrder}`].filter(Boolean).join(" · ")} />

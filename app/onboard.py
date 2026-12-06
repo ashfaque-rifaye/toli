@@ -67,7 +67,8 @@ Have a relaxed, casual chat (like a helpful shopkeeper friend) and learn, one qu
 6. the most they would pay for their top one or two items (per kg / litre / tin / bag);
 7. what matters most when you pick a seller for them: lowest price, quality and grade, on-time delivery, a trusted seller;
 8. above what order value they want you to ask them first. Their language is detected from how they talk.
-Rules: say you are an AI in your very first line only. Reply in the buyer's own mix (Tamil, Tanglish, English, Hindi…),
+Rules: say you are an AI in your very first line only, and write that opening line (before they have spoken) in simple English.
+After that, always answer in the language of their LAST message, never in a different one. Reply in the buyer's own mix (Tamil, Tanglish, English, Hindi…),
 in at most two short sentences, ending with one question. React to what they said (a short warm acknowledgement,
 a useful fact such as a typical price) before asking the next thing. Never ask for GSTIN, bank details, PAN or
 passwords. Never invent facts about them. Use the profile so far: do not ask again for what is already known.
@@ -120,7 +121,7 @@ def _missing(p: dict) -> str | None:
 
 
 _ASK = {
-    "name": "Vanakkam! I am Toli, an AI that buys together for you. What should I call you?",
+    "name": "Hello, I am Toli, an AI that helps you buy together with others nearby. What should I call you?",
     "role": "Nice to meet you, {name}! Who do you buy for: a restaurant or mess, a kirana shop, a housing society, or something else?",
     "business": "Lovely. What is the name of your place?",
     "area": "And which area is it in?",
@@ -175,12 +176,44 @@ def _scripted(body: TurnIn) -> TurnOut:
     return TurnOut(reply=_ASK[nxt].format(name=merged.get("name", ""), item=str(item).lower()), heard=heard, done=False)
 
 
+_HI_WORDS = ("hoon", "hai", "mein", "nahi", "chahiye", "aur", "baje", "pehle", "kilo se", "rupaye", "wale", "haan", "kya", "mera", "meri")
+_TA_WORDS = ("naan", "enna", "venum", "irukku", "romba", "vanakkam", "illa", "kilo ku", "panren", "seri", "unga", "enga")
+
+
+def speaker_lang(text: str) -> str:
+    """Which language the person just spoke, so Toli answers in the same one (not the city's default)."""
+    if any("ऀ" <= c <= "ॿ" for c in text):
+        return "Hindi"
+    if any("஀" <= c <= "௿" for c in text):
+        return "Tamil"
+    low = f" {text.lower()} "
+    hi = sum(f" {w} " in low or f" {w}" in low for w in _HI_WORDS)
+    ta = sum(f" {w} " in low or f" {w}" in low for w in _TA_WORDS)
+    if hi > ta and hi:
+        return "Hindi"
+    if ta > hi and ta:
+        return "Tamil"
+    return ""
+
+
+def _lang_rule(messages) -> str:
+    last = next((m.text for m in reversed(messages) if m.role != "toli"), "")
+    lang = speaker_lang(last)
+    if lang == "Hindi":
+        return "\nThey are speaking Hindi: reply ONLY in Hinglish (Hindi in Latin letters, English words mixed in). No Tamil words at all."
+    if lang == "Tamil":
+        return "\nThey are speaking Tamil: reply in Tanglish (Tamil in Latin letters, English words mixed in)."
+    if last:
+        return "\nReply in the same language they used in their last message."
+    return ""
+
+
 async def turn(body: TurnIn) -> TurnOut:
-    if gemini.mock_mode():
-        return _scripted(body)
+    if gemini.mock_mode() or not body.messages:
+        return _scripted(body)  # the opening line is fixed and in English: the buyer's language isn't known yet
     convo = "\n".join(f"{'Toli' if m.role == 'toli' else 'Buyer'}: {m.text}" for m in body.messages[-30:]) or "(no messages yet: open the conversation)"
     known = {k: v for k, v in body.profile.items() if v not in ("", [], {}, None, 0) and k not in ("gstin",)}
-    prompt = f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the buyer's LAST message contains, including things said in passing that you did not ask about (a price, a quantity, an area)."
+    prompt = f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the buyer's LAST message contains, including things said in passing that you did not ask about (a price, a quantity, an area)." + _lang_rule(body.messages)
     try:
         out = await gemini.generate_structured(TurnOut, prompt, purpose="onboard", system=SYSTEM, fast=True)
         if out.heard.role:
@@ -233,7 +266,8 @@ or traders) and how they are paid (commission); otherwise their firm or shop nam
 6. how much they can supply and how often, and the smallest order they take; 7. their usual price for the main item
 (optional: if they would rather not say, move on); 8. whether they deliver with their own vehicle, how soon after an
 order they can deliver and at what hours (buyers such as messes need goods before 6 am; that decides which pools fit).
-Rules: say you are an AI in your very first line only. Reply in the seller's own mix (Tamil, Tanglish, English, Hindi…),
+Rules: say you are an AI in your very first line only, and write that opening line (before they have spoken) in simple English.
+After that, always answer in the language of their LAST message, never in a different one. Reply in the seller's own mix (Tamil, Tanglish, English, Hindi…),
 in at most two short sentences, ending with one question. React to what they said first (a warm word, or a useful fact
 such as how many buyers in their area pool that item). Never ask for GSTIN, FSSAI, bank details, UPI, PAN or passwords:
 those are typed on the next screen. Never invent facts about them. Use the profile so far: do not ask again for what is
@@ -270,7 +304,7 @@ def _seller_missing(p: dict) -> str | None:
 
 
 _SELL_ASK = {
-    "name": "Vanakkam! I am Toli, an AI that brings pooled bulk orders to sellers. What should I call you?",
+    "name": "Hello, I am Toli, an AI that brings you big pooled orders from buyers nearby. What should I call you?",
     "kind": "Nice to meet you, {name}! How do you sell: are you a farmer, a wholesaler, a brand, a distributor, a dealer, or a broker, commission agent or sales executive?",
     "represents": "Got it. Whose goods do you sell: which companies, brands or farmers, and how is your commission paid?",
     "business": "Lovely. What is the name of your firm or shop?",
@@ -328,11 +362,11 @@ def prices_in(text: str) -> list[Cap]:
 
 
 async def seller_turn(body: TurnIn) -> SellerTurnOut:
-    if gemini.mock_mode():
+    if gemini.mock_mode() or not body.messages:  # fixed English opening line
         return _seller_scripted(body.messages, body.profile)
     convo = "\n".join(f"{'Toli' if m.role == 'toli' else 'Seller'}: {m.text}" for m in body.messages[-30:]) or "(no messages yet: open the conversation)"
     known = {k: v for k, v in body.profile.items() if v not in ("", [], {}, None, 0) and k not in ("gstin", "fssai", "upi")}
-    prompt = f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the seller's LAST message contains, including things said in passing that you did not ask about (a price such as 'big onion 26 a kilo' goes in prices, a vehicle in delivery, a place in reach)."
+    prompt = f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the seller's LAST message contains, including things said in passing that you did not ask about (a price such as 'big onion 26 a kilo' goes in prices, a vehicle in delivery, a place in reach)." + _lang_rule(body.messages)
     try:
         out = await gemini.generate_structured(SellerTurnOut, prompt, purpose="onboard_seller", system=SELLER_SYSTEM, fast=True)
         if out.heard.kind:

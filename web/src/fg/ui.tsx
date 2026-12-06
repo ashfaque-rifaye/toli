@@ -2,9 +2,9 @@
 // so screens here match the canvas boards.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { P, type IconName } from "./icons";
-import { useFg } from "./store";
+import { signOut, useFg, useSession } from "./store";
 import { Inbox, openInbox, Orb, Sparkle, useAlerts, useProfile } from "./kit";
 
 // ---------------------------------------------------------------- photos (real, credited: public/art/fg/credits.json; AI-generated with Google Flow: public/art/flow/)
@@ -35,12 +35,13 @@ export function Ic({ n, s = 18, c = "currentColor", w = 1.8, fill = "none" }: { 
   );
 }
 
+/** The 3D "puffy" logo (Blender render): the whole wordmark, or the "t" alone where space is tight. */
 export function Logo({ size = 38, word = true, fs = 22 }: { size?: number; word?: boolean; fs?: number }) {
-  const { theme } = useFg();
   return (
     <span className="row" style={{ gap: 8 }}>
-      <img className="logo3d" src={`/art/fg/brand/toli-mark-${theme}.png`} alt="Toli logo" style={{ width: size, height: size, objectFit: "contain" }} />
-      {word && <b style={{ fontSize: fs, fontWeight: 800, letterSpacing: "-.03em" }}>toli</b>}
+      {word
+        ? <img className="logo3d" src="/art/brand/toli-word.png" alt="toli" style={{ height: Math.round(Math.max(size, fs * 1.55)), width: "auto", objectFit: "contain" }} />
+        : <img className="logo3d" src="/art/brand/toli-t.png" alt="Toli logo" style={{ width: size, height: size, objectFit: "contain" }} />}
     </span>
   );
 }
@@ -190,18 +191,30 @@ export function Nav({ items, active }: { items: NavItem[]; active: string }) {
   );
 }
 
-export function Rail({ who }: { who: string }) {
+/** Where the rail may start so it never covers the nav: nav top 110 + 8px pad + 58px per button + 34px clear (the rail's notch). */
+export const railTop = (n: number) => 58 * n + 152;
+/** Height the rail's own buttons need (avatar, alerts, settings, two theme buttons, padding). */
+export const RAIL_H = 440;
+
+export function Rail({ who, n }: { who: string; n?: number }) {
   const { theme, setTheme } = useFg();
   const { unread } = useAlerts();
   const dark = theme === "dark";
+  const loc = useLocation();
+  const sess = useSession();
+  const role = loc.pathname.startsWith("/seller") ? "seller" : "buyer";
+  const signed = sess[role] || (role === "buyer" && sess.seller && !loc.pathname.startsWith("/app"));
   return (
-    <div className="rail fgRail">
-      <img src={ph(who)} alt="Your profile" style={{ width: 50, height: 50, borderRadius: "50%", objectFit: "cover" }} />
+    <div className="rail fgRail" style={n ? { top: `max(clamp(300px, calc(100vh - 400px), 520px), ${railTop(n)}px)` } : undefined}>
+      {signed
+        ? <span className="fgMe" title={`Signed in as a ${sess.buyer && sess.seller ? "buyer and seller" : sess.seller ? "seller" : "buyer"}`}><img src={ph(who)} alt="Your profile (signed in)" style={{ width: 50, height: 50, borderRadius: "50%", objectFit: "cover" }} /><i aria-hidden="true" /></span>
+        : <Link className="rb fgSignIn" to={role === "seller" ? "/sell" : "/signin"} aria-label="Sign in" title="You are signed out. Sign in"><Ic n="user" s={19} /></Link>}
       <button className="rb" type="button" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"} style={{ background: "var(--card)", position: "relative" }} onClick={() => openInbox("alerts")}>
         <Ic n="bell" s={19} />{unread > 0 && <span style={{ position: "absolute", top: 10, right: 12, width: 9, height: 9, borderRadius: "50%", background: "var(--ac2)" }} />}
       </button>
       <span style={{ height: 14 }} />
       <Link className="rb" to="/start/rules" aria-label="Settings" style={{ background: "var(--card)" }}><Ic n="gear" s={19} /></Link>
+      {signed && <button type="button" className="rb" aria-label="Sign out" title="Sign out" style={{ background: "var(--card)" }} onClick={signOut}><Ic n="logout" s={19} /></button>}
       <button type="button" className={`rb${dark ? " on" : ""}`} aria-label="Dark mode" aria-pressed={dark} style={dark ? undefined : { background: "var(--card)" }} onClick={() => setTheme("dark")}><Ic n="moon" s={19} /></button>
       <button type="button" className={`rb${dark ? "" : " on"}`} aria-label="Light mode" aria-pressed={!dark} style={dark ? { background: "var(--card)" } : undefined} onClick={() => setTheme("light")}><Ic n="sun" s={19} /></button>
     </div>
@@ -233,6 +246,8 @@ export function Dock({ items, active, who }: { items: NavItem[]; active: string;
     document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
     return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
   }, [open]);
+  const sess = useSession();
+  const signed = sess.buyer || sess.seller;
   if (!host) return null;
   const dark = theme === "dark";
   return createPortal(
@@ -243,12 +258,15 @@ export function Dock({ items, active, who }: { items: NavItem[]; active: string;
         ))}
         <span className="fgDockSep" aria-hidden="true" />
         <button type="button" className={`fgDockMe${open ? " open" : ""}`} aria-label="You, alerts and settings" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          <img src={ph(who)} alt="" /><i aria-hidden="true" />
+          {signed ? <img src={ph(who)} alt="" /> : <span className="rb" style={{ width: "100%", height: "100%" }}><Ic n="user" s={18} /></span>}<i aria-hidden="true" />
         </button>
       </nav>
       <div className={`gl fgDockSheet${open ? " open" : ""}`} role="menu" aria-label="You">
         <button type="button" role="menuitem" onClick={() => { openInbox("alerts"); setOpen(false); }}><span className="rb"><Ic n="bell" s={17} /></span>Alerts{unread > 0 && <em>{unread}</em>}</button>
         <Link role="menuitem" to="/start/rules" onClick={() => setOpen(false)}><span className="rb"><Ic n="gear" s={17} /></span>Settings and rules</Link>
+        {signed
+          ? <button type="button" role="menuitem" onClick={() => { signOut(); setOpen(false); }}><span className="rb"><Ic n="logout" s={17} /></span>Sign out ({sess.buyer && sess.seller ? "buyer and seller" : sess.seller ? "seller" : "buyer"})</button>
+          : <Link role="menuitem" to="/signin" onClick={() => setOpen(false)}><span className="rb"><Ic n="user" s={17} /></span>Sign in</Link>}
         <div className="fgDockTheme" role="group" aria-label="Theme">
           <button type="button" className={dark ? "" : "on"} aria-pressed={!dark} onClick={() => setTheme("light")}><Ic n="sun" s={16} />Light</button>
           <button type="button" className={dark ? "on" : ""} aria-pressed={dark} onClick={() => setTheme("dark")}><Ic n="moon" s={16} />Dark</button>
@@ -259,27 +277,66 @@ export function Dock({ items, active, who }: { items: NavItem[]; active: string;
   );
 }
 
-function SidePills({ home = "/app" }: { home?: string }) {
+
+/** Clear sign-in state on every page: "Sign in" when signed out; "Signed in · name" with a Sign out button when signed in. */
+export function AuthPill({ home = false }: { home?: boolean }) {
+  const loc = useLocation();
+  const sess = useSession();
+  const [prof] = useProfile();
+  const role = loc.pathname.startsWith("/seller") || loc.pathname.startsWith("/sell") ? "seller" : "buyer";
+  const signed = sess[role] || (!loc.pathname.startsWith("/app") && !loc.pathname.startsWith("/seller") && (sess.buyer || sess.seller));
+  const cls = `pill fgAuth${home ? " fgAuthHome" : ""}`;
+  if (!signed) return <Link className={`${cls} fgAuthOut`} to={role === "seller" ? "/sell" : "/signin"}><Ic n="user" s={18} w={2.2} />Sign in</Link>;
+  const who = (role === "buyer" && sess.buyer && firstNameOf(prof.name)) || (sess.seller && !sess.buyer ? "Seller" : "Buyer");
   return (
+    <div className={`${cls} fgAuthIn`} role="group" aria-label="Your session">
+      <span className="fgAuthDot" aria-hidden="true" />
+      <span className="fgAuthWho">Signed in · <b>{who}</b></span>
+      <button type="button" onClick={signOut}><Ic n="logout" s={16} w={2.2} />Sign out</button>
+    </div>
+  );
+}
+const firstNameOf = (n?: string) => (n || "").trim().split(/\s+/)[0] || "";
+
+function SidePills(_: { home?: string }) {
+  return (
+    <>
     <div className="fgPills">
-      <Link className="pill" to={home} style={{ position: "absolute", left: 24, top: 14, zIndex: 4, padding: "0 22px 0 12px" }} aria-label="Toli home"><Logo size={38} /></Link>
+      <Link className="pill" to="/" style={{ position: "absolute", left: 24, top: 14, zIndex: 4, padding: "0 22px 0 12px" }} aria-label="Toli home"><Logo size={38} /></Link>
       <Link className="pill" to="/app/need" style={{ position: "absolute", right: 24, top: 14, zIndex: 4, gap: 10, padding: "0 10px 0 22px" }}>
         <span className="fgTalkLabel">Talk to Toli</span>
         <Orb size={42} />
       </Link>
     </div>
+    <AuthPill />
+    </>
+  );
+}
+
+/** A clear Back button for screens deeper than the main menu (pool, call, offers, approve, pay...). */
+export function BackBtn({ to }: { to?: string }) {
+  const navigate = useNavigate();
+  const loc = useLocation();
+  const home = loc.pathname.startsWith("/seller") ? "/seller" : loc.pathname.startsWith("/ai") || loc.pathname.startsWith("/ops") ? "/ai/team" : "/app";
+  return (
+    <button type="button" className="fgBackBtn" onClick={() => (to ? navigate(to) : window.history.length > 1 ? navigate(-1) : navigate(home))} aria-label="Go back">
+      <Ic n="left" s={18} w={2.4} />Back
+    </button>
   );
 }
 
 export function BottomNav() {
   const loc = useLocation();
+  const sess = useSession();
   return (
     <nav aria-label="Main" className="fgBottomNav">
       {PHONE_NAV.map(([n, lab, to]) =>
         n === "mic" ? (
           <Link key={to} to={to} className="fabOrb" aria-label="Talk to Toli"><Orb size={58} /></Link>
         ) : (
-          <Link key={to} to={to} className={loc.pathname === to ? "on" : ""}><Ic n={n} s={21} />{lab}</Link>
+          n === "users" && !sess.buyer
+            ? <Link key={to} to="/signin" className="fgSignIn"><Ic n="user" s={21} />Sign in</Link>
+            : <Link key={to} to={to} className={loc.pathname === to ? "on" : ""}><Ic n={n} s={21} />{lab}</Link>
         ),
       )}
     </nav>
@@ -310,9 +367,11 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
   const pool = ROLE_SCREENS[prof.role] ?? (prof.role && !(prof.role in ROLE_SCREENS) && prof.role !== "Restaurant or mess" ? ROLE_SCREENS.other : undefined);
   if (nav === BUYER_NAV && pool && MARKET.has(photo)) { photo = pool[[...String(ghost)].reduce((a, c) => a + c.charCodeAt(0), 0) % pool.length]; pos = "center 55%"; }
   const ai = nav === AI_NAV;
+  const { pathname } = useLocation();
+  const showBack = !nav.some(([, , to]) => to === pathname) && !["/app", "/seller", "/ai", "/ops"].includes(pathname);
   return (
     <Page photo={photo}>
-      <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px` }}>
+      <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px`, ["--railMin" as any]: `${railTop(nav.length) + RAIL_H}px` }}>
         <img className="fgAura" src={ph(photo)} alt="" aria-hidden="true" decoding="async" />
         {VID[photo] && !stillOnly()
           ? <video className="ph" src={VID[photo]} poster={ph(photo)} muted autoPlay loop playsInline preload="metadata" aria-hidden="true" style={{ objectPosition: pos }} />
@@ -324,11 +383,11 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
         <SidePills home={home} />
         {tab && <div className="tab">{tab}</div>}
         <Nav items={nav} active={active} />
-        <Rail who={who} />
+        <Rail who={who} n={nav.length} />
         <Dock items={nav} active={active} who={who} />
         <Inbox />
         <h1 className="ghost fgGhost">{ghost}</h1>
-        <div className="pad fgContent">{children}</div>
+        <div className="pad fgContent">{showBack && <BackBtn />}{children}</div>
       </main>
       <BottomNav />
     </Page>

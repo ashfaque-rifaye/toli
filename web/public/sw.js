@@ -1,7 +1,7 @@
 // Toli service worker: app shell offline, API always from the network.
 // Hashed build files (/assets/*) never change, so they are cache-first. Everything else (art, credits,
 // manifest) is stale-while-revalidate, so a replaced photo or credit line shows up on the next load.
-const CACHE = "toli-shell-v6";
+const CACHE = "toli-shell-v9";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
