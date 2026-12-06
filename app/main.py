@@ -200,6 +200,15 @@ async def onboard_turn(body: onboard_mod.TurnIn) -> onboard_mod.TurnOut:
         return onboard_mod._scripted(body)
 
 
+@app.post("/api/onboard/seller-turn", response_model=onboard_mod.SellerTurnOut)
+async def onboard_seller_turn(body: onboard_mod.TurnIn) -> onboard_mod.SellerTurnOut:
+    try:
+        return await onboard_mod.seller_turn(body)
+    except Exception as e:  # noqa: BLE001
+        log.warning("seller onboarding turn failed, using the scripted interviewer: %s", e)
+        return onboard_mod._seller_scripted(body.messages, body.profile)
+
+
 # ---- Gemini Embedding match and Google Search grounded price check --------------------------------
 from . import semantic  # noqa: E402
 

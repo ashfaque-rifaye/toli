@@ -6,6 +6,7 @@ import { installTracking, trackView } from "./fg/track";
 import { FgProvider } from "./fg/store";
 import { Agents, Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from "./fg/pages/Site";
 import { ReviewOnboard, TalkOnboard } from "./fg/pages/TalkOnboard";
+import { SellerGate, SellReview, SellTalk } from "./fg/pages/SellOnboard";
 import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pay, PoolDetail, Problem, Proof, Track } from "./fg/pages/Buyer";
 import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
 import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
@@ -44,6 +45,10 @@ export default function App() {
         <Route path="/start/talk" element={<TalkOnboard />} />
         <Route path="/start/review" element={<ReviewOnboard />} />
         <Route path="/start/:step" element={<Onboard />} />
+        <Route path="/sell" element={<SignIn />} />
+        <Route path="/sell/code" element={<Code />} />
+        <Route path="/sell/talk" element={<SellTalk />} />
+        <Route path="/sell/review" element={<SellReview />} />
         <Route path="/app" element={<Home />} />
         <Route path="/app/need" element={<Need />} />
         <Route path="/app/match" element={<Match />} />
@@ -59,10 +64,10 @@ export default function App() {
         <Route path="/app/insights" element={<Insights />} />
         <Route path="/app/calls" element={<Calls />} />
         <Route path="/app/problem" element={<Problem />} />
-        <Route path="/seller" element={<SellerHome />} />
-        <Route path="/seller/request" element={<SellerRequest />} />
-        <Route path="/seller/dispatch" element={<Dispatch />} />
-        <Route path="/seller/payouts" element={<Payouts />} />
+        <Route path="/seller" element={<SellerGate><SellerHome /></SellerGate>} />
+        <Route path="/seller/request" element={<SellerGate><SellerRequest /></SellerGate>} />
+        <Route path="/seller/dispatch" element={<SellerGate><Dispatch /></SellerGate>} />
+        <Route path="/seller/payouts" element={<SellerGate><Payouts /></SellerGate>} />
         <Route path="/ai" element={<Team />} />
         <Route path="/ai/team" element={<Team />} />
         <Route path="/ai/agent" element={<Agent />} />

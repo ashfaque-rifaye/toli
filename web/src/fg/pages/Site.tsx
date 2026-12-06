@@ -2,7 +2,7 @@
 import { useFlowNav } from "../flow";
 import { identify } from "../track";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Link, useParams } from "react-router-dom";
 import { listen, sttSupported } from "../../voice";
 import { Home } from "./Home";
@@ -56,21 +56,26 @@ export function Auth({ photo, ghost, sub, step, children, pos = "center", quote,
 export const H2 = ({ t, s }: { t: string; s: ReactNode }) => <><h2 className="h" style={{ fontSize: 40, lineHeight: 1.05, letterSpacing: "-.03em" }}>{t}</h2><p className="mt" style={{ margin: "10px 0 30px", fontSize: 16, lineHeight: 1.5 }}>{s}</p></>;
 const onStyle = { background: "var(--ac)", color: "var(--aci)" };
 
+const SELL_STEPS = ["Phone", "Code", "Talk", "Check"];
+export const SELL_QUOTE: [string, string, string] = ["Toli brings me pooled orders from forty kitchens. I quote once and the truck goes out full.", "Murugan, an onion trader at Koyambedu", "murugan"];
+
 export function SignIn() {
   const nav = useFlowNav();
+  const seller = useLocation().pathname.startsWith("/sell");
+  const codeAt = seller ? "/sell/code" : "/start/code";
   const [phone, setPhone] = useState("");
   const [lang, setLang] = useState("English");
   const ok = phone.replace(/\D/g, "").length === 10;
   return (
-    <Auth photo="apartment" pos="center 60%" step={0} ghost={<>Welcome<br />to Toli</>} sub="Buy with your neighbours. Bargain by voice. Pay only on proof." back="/">
-      <H2 t="Sign in" s="Use your mobile number. We send a 6-digit code by SMS, or Toli can call and read it out." />
+    <Auth photo={seller ? "murugan" : "apartment"} pos="center 60%" step={0} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back="/" {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
+      <H2 t={seller ? "Register to sell" : "Sign in"} s={seller ? "Traders, farmers, brands, distributors, dealers, brokers, commission agents and sales executives. Start with your mobile number." : "Use your mobile number. We send a 6-digit code by SMS, or Toli can call and read it out."} />
       <label htmlFor="ph" className="lbl" style={{ marginBottom: 8 }}>Mobile number</label>
       <div className="row" style={{ gap: 10 }}>
         <span className="row" style={{ height: 56, padding: "0 16px", borderRadius: 18, border: "1.5px solid var(--line)", background: "var(--card)", fontWeight: 700, gap: 6, flex: "none" }}>IN +91</span>
         <input id="ph" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98400 12345" value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
-      <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={!ok} onClick={() => { identify({ phone }); nav("/start/code", { state: { phone } }); }}>Send code <Ic n="arrow" s={17} /></button>
-      <button className="btn2" style={{ width: "100%", marginTop: 12 }} disabled={!ok} onClick={() => { identify({ phone }); nav("/start/code", { state: { phone } }); }}><Ic n="phone" s={17} />Call me with the code</button>
+      <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={!ok} onClick={() => { identify({ phone }); nav(codeAt, { state: { phone } }); }}>Send code <Ic n="arrow" s={17} /></button>
+      <button className="btn2" style={{ width: "100%", marginTop: 12 }} disabled={!ok} onClick={() => { identify({ phone }); nav(codeAt, { state: { phone } }); }}><Ic n="phone" s={17} />Call me with the code</button>
       <div className="row sb" style={{ marginTop: 34, fontSize: 14 }}>
         <span className="mt">Language</span>
         <span className="row" style={{ gap: 8 }} role="radiogroup" aria-label="Language">
@@ -84,6 +89,8 @@ export function SignIn() {
 
 export function Code() {
   const nav = useFlowNav();
+  const seller = useLocation().pathname.startsWith("/sell");
+  const talkAt = seller ? "/sell/talk" : "/start/talk";
   const [d, setD] = useState(["", "", "", "", "", ""]);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const [t, setT] = useState(24);
@@ -91,19 +98,19 @@ export function Code() {
   useEffect(() => { refs.current[0]?.focus(); }, []);
   const full = d.every((x) => x);
   return (
-    <Auth photo="apartment" pos="center 60%" step={1} ghost={<>Welcome<br />to Toli</>} sub="Buy with your neighbours. Bargain by voice. Pay only on proof." back="/signin">
-      <H2 t="Enter the code" s={<>Sent to your mobile. <Link to="/signin" className="ac" style={{ fontWeight: 700 }}>Change number</Link></>} />
+    <Auth photo={seller ? "murugan" : "apartment"} pos="center 60%" step={1} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back={seller ? "/sell" : "/signin"} {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
+      <H2 t="Enter the code" s={<>Sent to your mobile. <Link to={seller ? "/sell" : "/signin"} className="ac" style={{ fontWeight: 700 }}>Change number</Link></>} />
       <div className="row" style={{ gap: 10 }}>
         {d.map((x, i) => (
           <input key={i} ref={(el) => { refs.current[i] = el; }} aria-label={`Digit ${i + 1}`} inputMode="numeric" autoComplete={i ? "off" : "one-time-code"} maxLength={1} value={x}
             onPaste={(e) => { const v = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6); if (v.length > 1) { e.preventDefault(); setD((c) => c.map((y, j) => v[j] ?? y)); refs.current[Math.min(5, v.length)]?.focus(); } }}
             onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(-1); setD((c) => c.map((y, j) => (j === i ? v : y))); if (v) refs.current[i + 1]?.focus(); }}
-            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) nav("/start/talk"); }}
+            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) nav(talkAt); }}
             style={{ width: 58, height: 72, textAlign: "center", fontSize: 30, fontWeight: 700, padding: 0 }} />
         ))}
       </div>
       <p className="row mt" style={{ gap: 8, fontSize: 14, margin: "18px 0 0" }}><Ic n="clock" s={16} />{t ? `Resend in 0:${String(t).padStart(2, "0")}` : <button className="ac" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer" }} onClick={() => setT(30)}>Resend the code</button>}</p>
-      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => nav("/start/talk")}>Verify <Ic n="arrow" s={17} /></button>
+      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => nav(talkAt)}>Verify <Ic n="arrow" s={17} /></button>
       <div className="card" style={{ marginTop: 26, borderRadius: 24, padding: "20px 22px" }}>
         <div className="row" style={{ alignItems: "flex-start" }}>
           <span className="rb on" style={{ width: 42, height: 42 }}><Ic n="phone" s={18} /></span>
@@ -186,7 +193,7 @@ export function Onboard() {
             <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 10 }}>{OTHER_ROLES.map((r) => <button key={r} className="chip" onClick={() => setOther(r)} style={other === r ? onStyle : undefined}>{r}</button>)}</div>
           </div>
         )}
-        <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!chosen} onClick={() => { save({ role: chosen }); identify({ role: chosen }); nav(role === "Wholesaler" ? "/seller" : "/start/business"); }}>Continue <Ic n="arrow" s={17} /></button>
+        <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!chosen} onClick={() => { save({ role: chosen }); identify({ role: chosen }); nav(role === "Wholesaler" ? "/sell/talk" : "/start/business"); }}>Continue <Ic n="arrow" s={17} /></button>
       </Auth>
     );
   }

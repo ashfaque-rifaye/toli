@@ -157,7 +157,7 @@ function Hero({ active }: { active: string }) {
       </div>
       <div className="fgPills">
         <Link className="pill fgSidePill" to="/signin" style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
-        <Link className="pill fgSidePill" to="/seller" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
+        <Link className="pill fgSidePill" to="/sell" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
       </div>
       <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>}
         options={SLIDES.map((x) => `${x.tag}: ${x.tab[k][2]}`)} onPick={(o) => { setI(SLIDES.findIndex((x) => o.startsWith(x.tag + ":"))); setPaused(true); }} />)}</div>
@@ -374,7 +374,7 @@ function Sellers() {
             <span key={x} className="card row" style={{ borderRadius: 20, padding: "14px 16px", gap: 10, fontSize: 14, fontWeight: 600 }}><Ic n={n} s={17} />{x}</span>
           ))}
         </div>
-        <Link className="btn" to="/seller" style={{ marginTop: 24 }}>See the seller app <Ic n="arrow" s={16} /></Link>
+        <Link className="btn" to="/sell" style={{ marginTop: 24 }}>Register to sell <Ic n="arrow" s={16} /></Link>
       </div>
     </section>
   );

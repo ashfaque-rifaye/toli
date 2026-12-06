@@ -88,7 +88,11 @@ export type MarketCheck = { good: string; answer: string; sources: { title: stri
 export type OnboardHeard = { name: string; role: string; business: string; area: string; looking: string; buys: string[]; volume: string;
   caps: { item: string; price: number; unit: string }[]; approve_above: number; langs: string[] };
 export type OnboardTurn = { reply: string; heard: OnboardHeard; done: boolean };
+export type SellerHeard = { name: string; kind: string; business: string; represents: string; area: string; reach: string; sells: string[];
+  capacity: string; min_order: string; prices: { item: string; price: number; unit: string }[]; commission: string; delivery: string; langs: string[] };
+export type SellerTurn = { reply: string; heard: SellerHeard; done: boolean };
 export const ai = {
+  sellerOnboard: (messages: { role: "toli" | "user"; text: string }[], profile: object) => req<SellerTurn>("/api/onboard/seller-turn", post({ messages, profile })),
   onboard: (messages: { role: "toli" | "user"; text: string }[], profile: object) => req<OnboardTurn>("/api/onboard/turn", post({ messages, profile })),
   match: (text: string) => req<AiMatch>("/api/ai/match", post({ text })),
   market: (good: string) => req<MarketCheck>(`/api/ai/market/${encodeURIComponent(good)}`),

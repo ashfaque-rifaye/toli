@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { desk, rs, unitRs, units, type Order, type Pool } from "../../desk/api";
 import { goodOf, sellerOf, useFg } from "../store";
+import { useSellerProfile } from "./SellOnboard";
 import { Bubble, Chip, Field, Grid, Head, Ic, ph, Screen, SELL_NAV, Stat } from "../ui";
 
 const SELLER = "murugan";
@@ -29,9 +30,10 @@ export function SellerHome() {
   const { state, me, pools, orders } = useSeller();
   const paid = orders.filter((o) => o.status === "settled").reduce((s, o) => s + o.total, 0);
   const due = orders.filter((o) => o.payment?.status === "blocked").reduce((s, o) => s + o.total, 0);
+  const [mine] = useSellerProfile();
   return (
-    <Screen ghost="Vanakkam, Murugan" photo="porters" gs={78} nav={SELL_NAV} active="home" who="murugan" home="/seller"
-      tab={<><Who s={me?.name ?? "Murugan Onion Traders"} /><Field icon="pin" label="Market" value={me?.area ?? "Koyambedu"} /><Field icon="phone" label="Reached by" value="Phone call" /></>}>
+    <Screen ghost={`Vanakkam, ${mine.name.split(" ")[0] || "Murugan"}`} photo="porters" gs={78} nav={SELL_NAV} active="home" who="murugan" home="/seller"
+      tab={<><Who s={mine.business || mine.represents || me?.name || "Murugan Onion Traders"} /><Field icon="pin" label="Market" value={mine.area || me?.area || "Koyambedu"} /><Field icon="phone" label="Reached by" value="Phone call" /></>}>
       {!state ? <div className="card">Loading…</div> : (
         <Grid cols="1.3fr 1fr">
           <div className="card">
