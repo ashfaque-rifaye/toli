@@ -41,3 +41,20 @@ def test_market_check_mock_and_unknown():
     r = c.get("/api/ai/market/onion")
     assert r.status_code == 200 and r.json()["grounded"] is False
     assert c.get("/api/ai/market/gold").status_code == 404
+
+
+def test_voice_onboarding_collects_profile_turn_by_turn():
+    prof, msgs = {}, []
+    answers = ["I am Senthil", "I run a mess", "Annapoorna Mess", "Anna Nagar, Chennai", "Onion and rice, 150 kg a week", "31", "50000"]
+    r = c.post("/api/onboard/turn", json={"messages": [], "profile": {}}).json()
+    assert "AI" in r["reply"] and not r["done"]
+    msgs.append({"role": "toli", "text": r["reply"]})
+    for a in answers:
+        msgs.append({"role": "user", "text": a})
+        r = c.post("/api/onboard/turn", json={"messages": msgs, "profile": prof}).json()
+        h = r["heard"]
+        prof.update({k: v for k, v in {"name": h["name"], "role": h["role"], "business": h["business"], "area": h["area"], "buys": h["buys"],
+                                         "caps": h["caps"], "approveAbove": h["approve_above"]}.items() if v})
+        msgs.append({"role": "toli", "text": r["reply"]})
+    assert r["done"] and prof["name"] == "Senthil" and prof["role"] == "Restaurant or mess" and prof["buys"][0] == "Onion"
+    assert prof["caps"][0]["price"] == 31 and prof["approveAbove"] == 50000

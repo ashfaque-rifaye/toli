@@ -1,0 +1,206 @@
+// Voice-first buyer onboarding: after the code, Toli chats with the buyer and fills their profile as they talk.
+// Then a review screen shows everything it heard, editable, plus the paperwork Toli never asks by voice (GSTIN).
+import { useEffect, useRef, useState } from "react";
+import { ai, type OnboardHeard } from "../../desk/api";
+import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
+import { useFlowNav } from "../flow";
+import { Ic } from "../ui";
+import { AiTag, EMPTY, Orb, ROLE_ITEMS, ROLE_PHOTO, Sparkle, useProfile, type Profile } from "../kit";
+import { Auth, H2, QUOTES, ROLES } from "./Site";
+
+const STEPS = ["Phone", "Code", "Talk", "Check"];
+type Line = { role: "toli" | "user"; text: string };
+
+const ROLE_WORDS: [string, string[]][] = [
+  ["Restaurant or mess", ["mess", "restaurant", "hotel", "canteen", "kitchen", "tiffin", "eatery"]],
+  ["Kirana shop", ["kirana", "shop", "store", "provision"]],
+  ["Housing society", ["society", "flats", "apartment", "association", "residents"]],
+  ["Wholesaler", ["wholesale", "mandi", "trader"]],
+];
+/** Snap what was said ("a small mess") to one of the app's roles, or keep the buyer's own words. */
+const normRole = (t: string) => ROLE_WORDS.find(([, ws]) => ws.some((w) => t.toLowerCase().includes(w)))?.[0] ?? t.trim();
+
+/** Merge what Toli heard this turn into the profile (never wipes what is already there). */
+function merge(p: Profile, h: OnboardHeard): Partial<Profile> {
+  const out: Partial<Profile> = {};
+  if (h.name) out.name = h.name;
+  if (h.role) out.role = normRole(h.role);
+  if (h.business) out.business = h.business;
+  if (h.area) out.area = h.area;
+  const looking = h.looking || h.volume;
+  if (looking) out.looking = p.looking && !p.looking.includes(looking) ? `${p.looking}; ${looking}` : looking;
+  if (h.buys?.length) {
+    const seen = new Set(p.buys.map((b) => b.toLowerCase()));
+    const add = h.buys.map((b) => b.trim()).filter((b) => b && !seen.has(b.toLowerCase()) && seen.add(b.toLowerCase()));
+    out.buys = [...p.buys, ...add.map((b) => b[0].toUpperCase() + b.slice(1))];
+  }
+  if (h.langs?.length) out.langs = [...new Set([...p.langs, ...h.langs])];
+  if (h.caps?.length) out.caps = { ...p.caps, ...Object.fromEntries(h.caps.map((c) => [c.item.toLowerCase(), { price: c.price, unit: c.unit || "kg" }])) };
+  if (h.approve_above > 0) out.approveAbove = h.approve_above;
+  return out;
+}
+const voiceLang = (t: string) => (/[஀-௿]/.test(t) ? "ta-IN" : /[ऀ-ॿ]/.test(t) ? "hi-IN" : "en-IN");
+
+export function TalkOnboard() {
+  const nav = useFlowNav();
+  const [prof, save] = useProfile();
+  const [lines, setLines] = useState<Line[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [rec, setRec] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [typed, setTyped] = useState("");
+  const [done, setDone] = useState(false);
+  const [handsFree, setHandsFree] = useState(true);
+  const [fresh, setFresh] = useState<string[]>([]);
+  const stop = useRef<(() => void) | null>(null);
+  const profRef = useRef(prof);
+  profRef.current = prof;
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  const thread = useRef<HTMLDivElement>(null);
+  const alive = useRef(true);
+  const canListen = sttSupported();
+
+  useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [lines, busy, heard]);
+  useEffect(() => { alive.current = true; ask([]); return () => { alive.current = false; stop.current?.(); stopSpeaking(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function ask(history: Line[]) {
+    setBusy(true);
+    try {
+      const r = await ai.onboard(history, profRef.current);
+      if (!alive.current) return;
+      const patch = merge(profRef.current, r.heard);
+      if (Object.keys(patch).length) { save(patch); setFresh(Object.keys(patch)); window.setTimeout(() => setFresh([]), 1600); }
+      const next = [...history, { role: "toli" as const, text: r.reply }];
+      setLines(next);
+      setDone(r.done);
+      setBusy(false);
+      await speak(r.reply, voiceLang(r.reply));
+      if (alive.current && !r.done && handsFreeRef.current && canListen) mic();
+    } catch {
+      if (!alive.current) return;
+      setBusy(false);
+      setLines([...history, { role: "toli", text: "Sorry, I lost the line for a moment. Say that again, or type it below." }]);
+    }
+  }
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
+
+  function send(text: string) {
+    const t = text.trim();
+    if (!t || busy) return;
+    stop.current?.(); stop.current = null; setRec(false); setHeard(""); setTyped("");
+    ask([...linesRef.current, { role: "user", text: t }]);
+  }
+  function mic() {
+    if (rec) { stop.current?.(); stop.current = null; setRec(false); return; }
+    stopSpeaking();
+    setRec(true); setHeard("");
+    const langs = profRef.current.langs;
+    const lang = langs.includes("Tamil") || langs.includes("Tanglish") ? "ta-IN" : langs.includes("Hindi") ? "hi-IN" : "en-IN";
+    stop.current = listen(lang, (t, final) => { setHeard(t); if (final) send(t); }, () => { setRec(false); stop.current = null; });
+  }
+
+  const roleKey = ROLES.find(([, t]) => t === prof.role)?.[1] ?? "";
+  const photo = ROLE_PHOTO[roleKey] ?? "apartment";
+  const caps = Object.entries(prof.caps);
+  const F = ({ k, label, v }: { k: keyof Profile; label: string; v: React.ReactNode }) => (
+    <div className={`fgKnow${v ? " on" : ""}${fresh.includes(k) ? " fresh" : ""}`}><span className="lbl">{label}</span><b>{v || <span className="mt">listening for it…</span>}</b></div>
+  );
+  return (
+    <Auth photo={photo} ghost={<>Let’s Get<br />To Know You</>} sub="No forms. Just talk to Toli like you would to a supplier. It fills your details as you speak." step={2} steps={STEPS} back="/start/code" quote={QUOTES[roleKey]}>
+      <div className="row sb" style={{ alignItems: "flex-end", marginBottom: 14 }}>
+        <h2 className="h" style={{ fontSize: 30, lineHeight: 1.05, letterSpacing: "-.03em", margin: 0 }}>Talk to Toli</h2>
+        <AiTag>Gemini listens</AiTag>
+      </div>
+      <div className="fgThread fgTalkThread" ref={thread} aria-live="polite">
+        {lines.map((l, i) => <div key={i} className={`fgMsg${l.role === "user" ? " me" : ""}`}><p>{l.text}</p></div>)}
+        {rec && heard && <div className="fgMsg me fgInterim"><p>{heard}</p></div>}
+        {busy && <div className="fgMsg typing" aria-label="Toli is thinking"><p><i /><i /><i /></p></div>}
+      </div>
+      <div className="fgTalkCtl">
+        <button type="button" className="fgOrbBtn" onClick={mic} disabled={!canListen || busy || done} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Talk"}><Orb size={78} live={rec} /></button>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b style={{ fontSize: 15 }}>{done ? "All set. Check your details." : rec ? "Listening… pause when you’re done" : busy ? "Toli is thinking…" : canListen ? "Tap the lens and answer" : "Type your answer below"}</b>
+          <label className="row mt" style={{ gap: 8, fontSize: 12.5, marginTop: 6, cursor: "pointer" }}>
+            <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} style={{ width: 16, height: 16 }} /> Hands-free: listen after Toli speaks
+          </label>
+        </div>
+      </div>
+      <form className="row" style={{ gap: 8, marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); send(typed); }}>
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type your answer…" aria-label="Type your answer" disabled={busy || done} />
+        <button className="btn2" style={{ flex: "none", minHeight: 50, padding: "0 18px" }} disabled={!typed.trim() || busy}><Ic n="arrow" s={16} /></button>
+      </form>
+
+      <div className="fgKnowCard">
+        <p className="lbl row" style={{ gap: 6, margin: "0 0 10px" }}><Sparkle s={12} />WHAT TOLI HAS SO FAR</p>
+        <div className="fgKnowGrid">
+          <F k="name" label="Name" v={prof.name} />
+          <F k="role" label="Buying for" v={prof.role} />
+          <F k="business" label="Place" v={prof.business} />
+          <F k="area" label="Area" v={prof.area} />
+          <F k="buys" label="Buys" v={prof.buys.length ? prof.buys.join(", ") : ""} />
+          <F k="caps" label="Price limits" v={caps.length ? caps.map(([i, c]) => `${i} ≤ ₹${c.price}/${c.unit}`).join(", ") : ""} />
+          <F k="approveAbove" label="Ask me above" v={prof.approveAbove && prof.approveAbove !== EMPTY.approveAbove ? `₹${prof.approveAbove.toLocaleString("en-IN")}` : ""} />
+          <F k="langs" label="Speaks" v={prof.langs.join(", ")} />
+        </div>
+      </div>
+      <button className="btn" style={{ width: "100%", marginTop: 16 }} disabled={!prof.name || !prof.role} onClick={() => { stop.current?.(); stopSpeaking(); nav("/start/review"); }}>
+        {done ? "Check my details" : "Review what Toli heard"} <Ic n="arrow" s={17} />
+      </button>
+      <button type="button" className="ac" onClick={() => nav("/start/you")} style={{ display: "block", margin: "14px auto 0", background: "none", border: 0, font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>Prefer tapping? Use the step-by-step form</button>
+    </Auth>
+  );
+}
+
+export function ReviewOnboard() {
+  const nav = useFlowNav();
+  const [prof, save] = useProfile();
+  const [p, setP] = useState<Profile>({ ...prof, role: normRole(prof.role) });
+  const [extra, setExtra] = useState("");
+  const set = (patch: Partial<Profile>) => setP({ ...p, ...patch });
+  const roleKey = ROLES.find(([, t]) => t === p.role)?.[1] ?? "";
+  const caps = Object.entries(p.caps);
+  const suggestions = (ROLE_ITEMS[roleKey] ?? ROLE_ITEMS.other).filter((x) => !p.buys.some((b) => b.toLowerCase() === x.toLowerCase())).slice(0, 6);
+  const ok = p.name.trim() && p.role.trim() && p.business.trim();
+  return (
+    <Auth photo={ROLE_PHOTO[roleKey] ?? "apartment"} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN if you want it on bills. Change any of this later." step={3} steps={STEPS} back="/start/talk" quote={QUOTES[roleKey]}>
+      <H2 t={`${p.name ? p.name.split(" ")[0] + ", is" : "Is"} this right?`} s={<>Everything below came from your chat with Toli <Sparkle s={13} />. Tap any field to change it.</>} />
+      <div className="fgReview">
+        <label><span className="lbl">Your name</span><input value={p.name} onChange={(e) => set({ name: e.target.value })} /></label>
+        <label><span className="lbl">Buying for</span>
+          <input list="fgRoles" value={p.role} onChange={(e) => set({ role: e.target.value })} />
+          <datalist id="fgRoles">{ROLES.map(([, t]) => <option key={t} value={t} />)}</datalist></label>
+        <label><span className="lbl">{p.role === "Housing society" ? "Society name" : "Business name"}</span><input value={p.business} onChange={(e) => set({ business: e.target.value })} /></label>
+        <label><span className="lbl">Area</span><input value={p.area} onChange={(e) => set({ area: e.target.value })} /></label>
+        <label style={{ gridColumn: "1 / -1" }}><span className="lbl">What you’re looking for</span><textarea rows={2} value={p.looking} onChange={(e) => set({ looking: e.target.value })} /></label>
+        <label style={{ gridColumn: "1 / -1" }}><span className="lbl">GSTIN (optional, typed only)</span><input value={p.gstin} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} placeholder="33ABCDE1234F1Z5" maxLength={15} /></label>
+      </div>
+      <p className="lbl" style={{ margin: "20px 0 8px" }}>WHAT YOU BUY</p>
+      <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+        {p.buys.map((b) => <button key={b} type="button" className="chip" aria-pressed="true" style={{ background: "var(--ac)", color: "var(--aci)" }} onClick={() => set({ buys: p.buys.filter((x) => x !== b) })}>{b} <Ic n="x" s={11} w={3} /></button>)}
+        {suggestions.map((b) => <button key={b} type="button" className="chip" onClick={() => set({ buys: [...p.buys, b] })}><Ic n="plus" s={11} w={3} />{b}</button>)}
+      </div>
+      <form className="row" style={{ gap: 8, marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); const t = extra.trim(); if (t && !p.buys.includes(t)) set({ buys: [...p.buys, t] }); setExtra(""); }}>
+        <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Add another item" aria-label="Add another item" />
+        <button className="btn2" style={{ flex: "none", minHeight: 50 }} disabled={!extra.trim()}><Ic n="plus" s={16} />Add</button>
+      </form>
+      <p className="lbl" style={{ margin: "20px 0 8px" }}>YOUR RULES FOR TOLI</p>
+      {caps.length === 0 && <p className="mt" style={{ fontSize: 13, margin: "0 0 8px" }}>No price limits yet. Toli will ask before any deal until you set one.</p>}
+      {caps.map(([item, c]) => (
+        <div key={item} className="fgCapRow">
+          <span style={{ flex: 1, fontWeight: 700, textTransform: "capitalize" }}>{item}</span>
+          <span className="fgMoney">₹<input type="number" min={0} value={c.price} onChange={(e) => set({ caps: { ...p.caps, [item]: { ...c, price: Math.max(0, +e.target.value) } } })} aria-label={`Highest price for ${item}`} /></span>
+          <span className="mt" style={{ fontSize: 13 }}>/ {c.unit}</span>
+        </div>
+      ))}
+      <div className="fgCapRow" style={{ marginTop: 8 }}>
+        <span style={{ flex: 1, fontWeight: 700 }}>Ask me before orders above</span>
+        <span className="fgMoney">₹<input type="number" min={0} step={500} value={p.approveAbove} onChange={(e) => set({ approveAbove: Math.max(0, +e.target.value) })} aria-label="Ask me before orders above, in rupees" /></span>
+      </div>
+      <div className="fgCapRow" style={{ marginTop: 8 }}><span style={{ flex: 1, fontWeight: 700 }}>Advance to a seller</span><b className="ac mono">₹0, always</b></div>
+      <button className="btn" style={{ width: "100%", marginTop: 22 }} disabled={!ok} onClick={() => { save(p); nav("/app"); }}>Looks right, start buying <Ic n="arrow" s={17} /></button>
+      <button type="button" className="btn2" style={{ width: "100%", marginTop: 10 }} onClick={() => { save(p); nav("/start/talk"); }}>Talk to Toli again</button>
+    </Auth>
+  );
+}

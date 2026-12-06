@@ -187,6 +187,19 @@ async def agent_chat(body: AgentIn) -> AgentReply:
         raise _ai_error(e) from e
 
 
+# ---- Voice-first onboarding: Toli chats and fills the buyer's profile --------------------------------
+from . import onboard as onboard_mod  # noqa: E402
+
+
+@app.post("/api/onboard/turn", response_model=onboard_mod.TurnOut)
+async def onboard_turn(body: onboard_mod.TurnIn) -> onboard_mod.TurnOut:
+    try:
+        return await onboard_mod.turn(body)
+    except Exception as e:  # noqa: BLE001
+        log.warning("onboarding turn failed, using the scripted interviewer: %s", e)
+        return onboard_mod._scripted(body)
+
+
 # ---- Gemini Embedding match and Google Search grounded price check --------------------------------
 from . import semantic  # noqa: E402
 

@@ -647,3 +647,21 @@ html:has(.fg) { scroll-behavior: smooth; }
 .fg[data-theme="dark"] .fgAura { opacity: .38; filter: blur(70px) saturate(1.5) brightness(.8); }
 .fg .fgFrame { isolation: isolate; }
 @media (max-width: 900px) { .fg .fgAura { top: 22%; height: 84%; filter: blur(50px) saturate(1.7); } }
+
+/* Voice-first onboarding */
+.fg .fgTalkThread { max-height: 260px; min-height: 140px; padding: 4px; margin: 0 -4px; }
+.fg .fgInterim { opacity: .7; }
+.fg .fgTalkCtl { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding: 12px 14px; border-radius: 26px;
+  background: color-mix(in srgb, var(--card) 60%, transparent); border: 1px solid var(--line); }
+.fg .fgTalkCtl .fgOrbBtn:disabled { opacity: .55; cursor: default; }
+.fg .fgKnowCard { margin-top: 18px; padding: 16px; border-radius: 24px; background: color-mix(in srgb, var(--card) 55%, transparent); border: 1px solid var(--line);
+  backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5); }
+.fg .fgKnowGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.fg .fgKnow { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 10px; border-radius: 14px; transition: background .5s ease; }
+.fg .fgKnow b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fg .fgKnow:not(.on) b { font-weight: 500; font-size: 12.5px; font-style: italic; }
+.fg .fgKnow.fresh { background: var(--acs); animation: fgKnowIn .6s cubic-bezier(.2, .9, .2, 1.2); }
+@keyframes fgKnowIn { from { transform: scale(.96); } to { transform: none; } }
+.fg .fgReview { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.fg .fgReview label { display: flex; flex-direction: column; gap: 7px; }
+@media (max-width: 900px) { .fg .fgKnowGrid, .fg .fgReview { grid-template-columns: 1fr; } .fg .fgTalkThread { max-height: 300px; } }

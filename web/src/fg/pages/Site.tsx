@@ -20,12 +20,13 @@ export const Agents = () => <Home section="agents" />;
 
 // ================================================================ sign-in and onboarding (fg_auth)
 const ONB = ["Phone", "Code", "You", "Role", "Needs", "Voice", "Rules"];
-const QUOTES: Record<string, [string, string, string]> = {
+export const QUOTES: Record<string, [string, string, string]> = {
   "Restaurant or mess": ["Toli saved our mess ₹9,400 on onions and dal last month. I just talk to it in Tamil.", "Senthil, a mess owner in Anna Nagar", "kitchen"],
   "Kirana shop": ["Twenty of us restock together now. I get the wholesale rate without a godown.", "Selvi, a kirana owner in Mylapore", "selvi"],
   "Housing society": ["We buy for 412 flats now. The committee approves on WhatsApp and Toli does the calling.", "Revathi, a residents’ association secretary", "society"],
 };
-function Auth({ photo, ghost, sub, step, children, pos = "center", quote, back }: { photo: string; ghost: ReactNode; sub: string; step: number; children: ReactNode; pos?: string; quote?: [string, string, string]; back?: string }) {
+export function Auth({ photo, ghost, sub, step, children, pos = "center", quote, back, steps = ONB }: { photo: string; ghost: ReactNode; sub: string; step: number; children: ReactNode; pos?: string; quote?: [string, string, string]; back?: string; steps?: string[] }) {
+  const ONB = steps;
   const q = quote ?? QUOTES["Restaurant or mess"];
   const go = useNavigate();
   return (
@@ -52,7 +53,7 @@ function Auth({ photo, ghost, sub, step, children, pos = "center", quote, back }
     </Page>
   );
 }
-const H2 = ({ t, s }: { t: string; s: ReactNode }) => <><h2 className="h" style={{ fontSize: 40, lineHeight: 1.05, letterSpacing: "-.03em" }}>{t}</h2><p className="mt" style={{ margin: "10px 0 30px", fontSize: 16, lineHeight: 1.5 }}>{s}</p></>;
+export const H2 = ({ t, s }: { t: string; s: ReactNode }) => <><h2 className="h" style={{ fontSize: 40, lineHeight: 1.05, letterSpacing: "-.03em" }}>{t}</h2><p className="mt" style={{ margin: "10px 0 30px", fontSize: 16, lineHeight: 1.5 }}>{s}</p></>;
 const onStyle = { background: "var(--ac)", color: "var(--aci)" };
 
 export function SignIn() {
@@ -97,12 +98,12 @@ export function Code() {
           <input key={i} ref={(el) => { refs.current[i] = el; }} aria-label={`Digit ${i + 1}`} inputMode="numeric" autoComplete={i ? "off" : "one-time-code"} maxLength={1} value={x}
             onPaste={(e) => { const v = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6); if (v.length > 1) { e.preventDefault(); setD((c) => c.map((y, j) => v[j] ?? y)); refs.current[Math.min(5, v.length)]?.focus(); } }}
             onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(-1); setD((c) => c.map((y, j) => (j === i ? v : y))); if (v) refs.current[i + 1]?.focus(); }}
-            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) nav("/start/you"); }}
+            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) nav("/start/talk"); }}
             style={{ width: 58, height: 72, textAlign: "center", fontSize: 30, fontWeight: 700, padding: 0 }} />
         ))}
       </div>
       <p className="row mt" style={{ gap: 8, fontSize: 14, margin: "18px 0 0" }}><Ic n="clock" s={16} />{t ? `Resend in 0:${String(t).padStart(2, "0")}` : <button className="ac" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer" }} onClick={() => setT(30)}>Resend the code</button>}</p>
-      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => nav("/start/you")}>Verify <Ic n="arrow" s={17} /></button>
+      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => nav("/start/talk")}>Verify <Ic n="arrow" s={17} /></button>
       <div className="card" style={{ marginTop: 26, borderRadius: 24, padding: "20px 22px" }}>
         <div className="row" style={{ alignItems: "flex-start" }}>
           <span className="rb on" style={{ width: 42, height: 42 }}><Ic n="phone" s={18} /></span>
@@ -114,7 +115,7 @@ export function Code() {
   );
 }
 
-const ROLES: [string, string, string][] = [["kitchen", "Restaurant or mess", "Daily vegetables, rice, oil"], ["kirana", "Kirana shop", "Restock with others nearby"], ["society", "Housing society", "Buy for residents together"], ["murugan", "Wholesaler", "Sell to pooled orders"]];
+export const ROLES: [string, string, string][] = [["kitchen", "Restaurant or mess", "Daily vegetables, rice, oil"], ["kirana", "Kirana shop", "Restock with others nearby"], ["society", "Housing society", "Buy for residents together"], ["murugan", "Wholesaler", "Sell to pooled orders"]];
 const OTHER_ROLES = ["Hostel or PG", "Hospital canteen", "Caterer", "Temple kitchen", "Office pantry", "School", "Bakery", "Hotel"];
 
 export function Onboard() {

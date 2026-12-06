@@ -85,7 +85,11 @@ export const audit = {
 
 export type AiMatch = { text: string; matches: { key: string; name: string; score: number }[]; model: string };
 export type MarketCheck = { good: string; answer: string; sources: { title: string; url: string }[]; queries: string[]; model: string; grounded: boolean };
+export type OnboardHeard = { name: string; role: string; business: string; area: string; looking: string; buys: string[]; volume: string;
+  caps: { item: string; price: number; unit: string }[]; approve_above: number; langs: string[] };
+export type OnboardTurn = { reply: string; heard: OnboardHeard; done: boolean };
 export const ai = {
+  onboard: (messages: { role: "toli" | "user"; text: string }[], profile: object) => req<OnboardTurn>("/api/onboard/turn", post({ messages, profile })),
   match: (text: string) => req<AiMatch>("/api/ai/match", post({ text })),
   market: (good: string) => req<MarketCheck>(`/api/ai/market/${encodeURIComponent(good)}`),
 };

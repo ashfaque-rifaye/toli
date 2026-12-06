@@ -5,6 +5,7 @@ import { installFlow } from "./fg/flow";
 import { installTracking, trackView } from "./fg/track";
 import { FgProvider } from "./fg/store";
 import { Agents, Code, How, Landing, Onboard, Pricing, Sellers, SignIn } from "./fg/pages/Site";
+import { ReviewOnboard, TalkOnboard } from "./fg/pages/TalkOnboard";
 import { Approve, Calls, Home, Insights, LiveCall, Match, Need, Offers, Paid, Pay, PoolDetail, Problem, Proof, Track } from "./fg/pages/Buyer";
 import { Dispatch, Payouts, SellerHome, SellerRequest } from "./fg/pages/Seller";
 import { Agent, Ops, Pools, Prices, Rules } from "./fg/pages/AI";
@@ -40,6 +41,8 @@ export default function App() {
         <Route path="/agents" element={<Agents />} />
         <Route path="/signin" element={<SignIn />} />
         <Route path="/start/code" element={<Code />} />
+        <Route path="/start/talk" element={<TalkOnboard />} />
+        <Route path="/start/review" element={<ReviewOnboard />} />
         <Route path="/start/:step" element={<Onboard />} />
         <Route path="/app" element={<Home />} />
         <Route path="/app/need" element={<Need />} />
