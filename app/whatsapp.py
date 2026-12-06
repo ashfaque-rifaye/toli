@@ -26,6 +26,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
+import asyncio
 import base64
 
 import httpx
@@ -239,15 +240,31 @@ def messages_in(body: dict) -> list[dict]:
     return [m for e in body.get("entry") or [] for ch in e.get("changes") or [] for m in (ch.get("value") or {}).get("messages") or []]
 
 
+_locks: dict[str, asyncio.Lock] = {}
+
+
 async def handle(m: dict, base: str) -> str:
-    """One incoming WhatsApp message -> the desk agent -> a reply. Returns what happened (logged, tested)."""
-    from .desk import agent as desk_agent
-    from . import voice
+    """One incoming WhatsApp message -> the desk agent -> a reply. Returns what happened (logged, tested).
+    Messages from one chat are answered in order (a quick "yes" waits for the reply to "hi" and sees it)."""
+    from . import gemini
 
     n = phone.normalise("+" + str(m.get("from", "")))
     if not n or n not in allowlist():
         return "ignored: not a demo phone"
     cid = chat_id(n)
+    lock = _locks.setdefault(cid, asyncio.Lock())
+    token = gemini.primary_timeout_s.set(8.0)  # Twilio gives a webhook 15 s
+    try:
+        async with lock:
+            return await _handle(m, base, n, cid)
+    finally:
+        gemini.primary_timeout_s.reset(token)
+
+
+async def _handle(m: dict, base: str, n: str, cid: str) -> str:
+    from .desk import agent as desk_agent
+    from . import voice
+
     chat = persist.chats().get(cid) or {"id": cid, "phone": phone.masked(n), "createdAt": _now(), "turns": [], "seen": []}
     mid = str(m.get("id", ""))
     if mid and mid in chat["seen"]:

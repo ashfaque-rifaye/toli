@@ -157,3 +157,25 @@ def test_whatsapp_only_numbers_are_allowed_first(monkeypatch):
     assert whatsapp.allowlist() == ["+919840077777", "+919840012345"]
     client.post("/api/whatsapp/webhook", json=hook({"from": "919840077777", "id": "wamid.w1", "type": "text", "text": {"body": "reset"}}))
     assert sent and sent[-1]["json"]["to"] == "919840077777"
+
+
+def test_one_chat_answered_in_order(monkeypatch):
+    import asyncio
+    from app.desk import agent as desk_agent
+    sent = setup(monkeypatch)
+    seen_history: list[int] = []
+
+    async def slow_respond(history, buyer, profile):
+        seen_history.append(len(history))
+        await asyncio.sleep(0.05)
+        return type("R", (), {"text": "ok", "steps": [], "proposal": None})()
+
+    monkeypatch.setattr(desk_agent, "respond", slow_respond)
+
+    async def both():
+        a = {"from": "919840012345", "id": "w-a", "type": "text", "text": {"body": "hi"}}
+        b = {"from": "919840012345", "id": "w-b", "type": "text", "text": {"body": "yes"}}
+        await asyncio.gather(whatsapp.handle(a, "https://t"), whatsapp.handle(b, "https://t"))
+
+    asyncio.run(both())
+    assert seen_history == [1, 3]  # the second message saw the first exchange

@@ -10,6 +10,7 @@ rate-limited (429 / RESOURCE_EXHAUSTED) or rejected does a call fall through to 
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import logging
 import time
@@ -167,7 +168,15 @@ def _is_limit(e: Exception) -> bool:
 
 
 STUDIO_COOLDOWN_S = 300
+STUDIO_DAILY_COOLDOWN_S = 3600  # a per-day quota won't come back in minutes: stop paying the wait for an hour
 _studio_cooldown: dict[str, float] = {}
+# Channels with a hard reply deadline (Twilio waits 15 s for a webhook) lower the free primary's patience.
+primary_timeout_s: contextvars.ContextVar[float] = contextvars.ContextVar("primary_timeout_s", default=20.0)
+
+
+def _daily_quota(e: Exception) -> bool:
+    t = str(e).lower()
+    return "perday" in t or "per day" in t or "per_day" in t
 
 
 async def route(
@@ -196,7 +205,7 @@ async def route(
                 _record("studio", m, purpose, started, False, None, note=f"{type(e).__name__} {getattr(e, 'code', '')}".strip())
                 if not _is_limit(e):
                     raise
-                _studio_cooldown[m] = time.monotonic() + STUDIO_COOLDOWN_S
+                _studio_cooldown[m] = time.monotonic() + (STUDIO_DAILY_COOLDOWN_S if _daily_quota(e) else STUDIO_COOLDOWN_S)
                 log.warning("%s: AI Studio %s unavailable (%s); trying next", purpose, m, getattr(e, "code", e))
     if studio_only:
         raise RuntimeError(f"{purpose}: free-tier models unavailable (billed fallback disabled for this call)")
@@ -215,7 +224,7 @@ async def route(
 
 def _timeout(model: str, vertex: bool) -> float:
     """Free-tier primary gets 20 s before we try the next option; everything else 45 s."""
-    return 20 if (not vertex and model == config.MODEL_REASONING) else 45
+    return primary_timeout_s.get() if (not vertex and model == config.MODEL_REASONING) else 45
 
 
 # ---- Structured generation -----------------------------------------------------------------------
