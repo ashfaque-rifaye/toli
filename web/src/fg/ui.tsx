@@ -7,16 +7,23 @@ import { P, type IconName } from "./icons";
 import { useFg } from "./store";
 import { Inbox, openInbox, Orb, Sparkle, useAlerts, useProfile } from "./kit";
 
-// ---------------------------------------------------------------- photos (real, credited: public/art/fg/credits.json)
+// ---------------------------------------------------------------- photos (real, credited: public/art/fg/credits.json; AI-generated with Google Flow: public/art/flow/)
 const F = "/art/fg/";
+const G = "/art/flow/";
 export const PH: Record<string, string> = {
   kitchen: "/art/buyer-kitchen.jpg", murugan: "/art/seller-murugan.jpg", selvi: "/art/seller-selvi.jpg", royal: "/art/seller-royal.jpg",
   onion: "/art/goods-onion.jpg", society: "/art/journey-society.jpg", kirana: "/art/journey-kirana.jpg", dealer: "/art/seller-cardealer.jpg",
   onionsacks: F + "onion-mandi.jpg", apartment: F + "apartment.jpg", banana: F + "banana.jpg", biryani1: F + "biryani-1.jpg", biryani2: F + "biryani-2.jpg",
   dosa: F + "chef-dosa.jpg", porters: F + "face-01.jpg", vendor: F + "face-11.jpg", coconut: F + "face-30.jpg", mango: F + "face-44.jpg",
   mkt3: F + "mkt-03.jpg", mkt4: F + "mkt-04.jpg", mkt6: F + "mkt-06.jpg", spice: F + "spice-1.jpg", tnagar: F + "tnagar.jpg",
+  // AI-generated with Google Flow (6 Dec), Chennai scenes for the app's journeys; labelled as AI where shown
+  market: G + "market.jpg", market2: G + "market-2.jpg", ftruck: G + "truck.jpg", neighbours: G + "neighbours.jpg", agent: G + "agent.jpg",
+  farmer: G + "farmer.jpg", verify: G + "verify.jpg", trader: G + "trader.jpg", fsociety: G + "society.jpg", fkirana: G + "kirana.jpg", mess: G + "mess.jpg",
   tomato2: F + "tomato-02.jpg", tomato6: F + "tomato-06.jpg", truck1: F + "truck-1.jpg", truck2: F + "truck-2.jpg", veg: F + "veg-colour.jpg", vegshop: F + "veg-saidapet.jpg",
 };
+/** Short muted loops made with Google Flow; a screen whose photo has one plays it (the photo is its poster). */
+export const VID: Record<string, string> = { market: G + "market.mp4", ftruck: G + "truck.mp4", farmer: G + "farmer.mp4", mess: G + "mess.mp4" };
+const stillOnly = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const ph = (k: string) => PH[k] ?? (k.startsWith("/") ? k : `/art/${k}`);
 
 // ---------------------------------------------------------------- atoms
@@ -292,8 +299,8 @@ export function Page({ photo, children, className = "" }: { photo: string; child
   );
 }
 
-const MARKET = new Set(["mkt3", "mkt4", "mkt6", "onion", "onionsacks", "veg", "vegshop", "tomato2", "tomato6", "spice", "banana", "biryani1", "biryani2"]);
-const ROLE_SCREENS: Record<string, string[]> = { "Housing society": ["apartment", "society", "truck1"], "Kirana shop": ["kirana", "tnagar", "truck2"], other: ["apartment", "tnagar", "truck1"] };
+const MARKET = new Set(["mkt3", "mkt4", "mkt6", "onion", "onionsacks", "veg", "vegshop", "tomato2", "tomato6", "spice", "banana", "biryani1", "biryani2", "market", "market2", "trader"]);
+const ROLE_SCREENS: Record<string, string[]> = { "Housing society": ["fsociety", "apartment", "ftruck"], "Kirana shop": ["fkirana", "neighbours", "ftruck"], other: ["neighbours", "tnagar", "ftruck"] };
 /** A standard app screen (fg_core.app): framed photo that melts into the surface, pills, notch tab, nav, rail, ghost title. */
 export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV, active = "home", who = "kitchen", gs = 86, children, home }: {
   ghost: ReactNode; photo: string; pos?: string; tab?: ReactNode; nav?: NavItem[]; active?: string; who?: string; gs?: number; children: ReactNode; home?: string;
@@ -307,7 +314,9 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
     <Page photo={photo}>
       <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px` }}>
         <img className="fgAura" src={ph(photo)} alt="" aria-hidden="true" decoding="async" />
-        <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />
+        {VID[photo] && !stillOnly()
+          ? <video className="ph" src={VID[photo]} poster={ph(photo)} muted autoPlay loop playsInline preload="metadata" aria-hidden="true" style={{ objectPosition: pos }} />
+          : <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />}
         {ai && <span className="fgAiBadge" aria-hidden="true"><Sparkle s={14} />Built with Gemini and Google ADK</span>}
         <div className="fgMelt" aria-hidden="true" style={{ background: "linear-gradient(180deg,var(--m0) 0%,var(--m1) 30%,transparent 100%)" }} />
         <div className="fgFrost" aria-hidden="true" />

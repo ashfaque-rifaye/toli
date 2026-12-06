@@ -32,7 +32,7 @@ export function SellerHome() {
   const due = orders.filter((o) => o.payment?.status === "blocked").reduce((s, o) => s + o.total, 0);
   const [mine] = useSellerProfile();
   return (
-    <Screen ghost={`Vanakkam, ${mine.name.split(" ")[0] || "Murugan"}`} photo="porters" gs={78} nav={SELL_NAV} active="home" who="murugan" home="/seller"
+    <Screen ghost={`Vanakkam, ${mine.name.split(" ")[0] || "Murugan"}`} photo="farmer" gs={78} nav={SELL_NAV} active="home" who="murugan" home="/seller"
       tab={<><Who s={mine.business || mine.represents || me?.name || "Murugan Onion Traders"} /><Field icon="pin" label="Market" value={mine.area || me?.area || "Koyambedu"} /><Field icon="phone" label="Reached by" value="Phone call" /></>}>
       {!state ? <div className="card">Loading…</div> : (
         <Grid cols="1.3fr 1fr">
@@ -77,7 +77,7 @@ export function SellerRequest() {
   const qs = p?.quotes.filter((q) => q.seller === SELLER) ?? [];
   const g = p ? goodOf(state, p.good) : undefined;
   return (
-    <Screen ghost="One Call, Big Order" photo="mkt4" gs={78} nav={SELL_NAV} active="basket" who="murugan" home="/seller"
+    <Screen ghost="One Call, Big Order" photo="market" gs={78} nav={SELL_NAV} active="basket" who="murugan" home="/seller"
       tab={p ? <><Field icon="basket" label="Goods" value={p.goodName} /><Field icon="users" label="Kitchens" value={String(p.members)} /><Field icon="truck" label="Deliver by" value={p.neededBy} /></> : undefined}>
       {!state ? <div className="card">Loading…</div> : !p ? <Empty t="No request yet" d="When kitchens pool an order for your goods, it shows here." /> : (
         <Grid cols="1fr 1.2fr">
@@ -122,7 +122,7 @@ export function Dispatch() {
   }
   const st = o ? STATUS[o.status] ?? [o.status, ""] : undefined;
   return (
-    <Screen ghost="Load, Drive, Snap" photo="truck1" gs={78} nav={SELL_NAV} active="truck" who="murugan" home="/seller"
+    <Screen ghost="Load, Drive, Snap" photo="ftruck" gs={78} nav={SELL_NAV} active="truck" who="murugan" home="/seller"
       tab={o ? <><Field icon="basket" label="Order" value={`${o.goodName} · ${kg(o.qty, o.unit)}`} /><Field icon="users" label="Drops" value={`${o.members} kitchens`} /><Field icon="rupee" label="Value" value={rs(o.total)} /></> : undefined}>
       {!state ? <div className="card">Loading…</div> : !o ? <Empty t="Nothing to dispatch" d="Orders appear here after the buyers agree your price." /> : (
         <Grid cols="1fr 1fr">

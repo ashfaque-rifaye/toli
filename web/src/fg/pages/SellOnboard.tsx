@@ -13,8 +13,8 @@ import { Auth, H2, SELL_QUOTE } from "./Site";
 
 const STEPS = ["Phone", "Code", "Talk", "Check"];
 export const SELLER_KINDS: [string, string][] = [
-  ["Farmer or grower", "onion"], ["Wholesaler or trader", "murugan"], ["Manufacturer or brand", "murugan"], ["Distributor or stockist", "murugan"],
-  ["Dealer or retailer", "dealer"], ["Broker", "porters"], ["Commission agent", "porters"], ["Sales executive", "porters"],
+  ["Farmer or grower", "farmer"], ["Wholesaler or trader", "trader"], ["Manufacturer or brand", "market"], ["Distributor or stockist", "ftruck"],
+  ["Dealer or retailer", "dealer"], ["Broker", "agent"], ["Commission agent", "agent"], ["Sales executive", "agent"],
 ];
 const INTERMEDIARY = new Set(["Broker", "Commission agent", "Sales executive"]);
 const KIND_WORDS: [string, string[]][] = [
@@ -24,7 +24,7 @@ const KIND_WORDS: [string, string[]][] = [
   ["Dealer or retailer", ["dealer", "showroom", "retail"]], ["Wholesaler or trader", ["wholesale", "trader", "mandi", "godown", "trade"]],
 ];
 const normKind = (t: string) => KIND_WORDS.find(([, ws]) => ws.some((w) => t.toLowerCase().includes(w)))?.[0] ?? t.trim();
-const photoOf = (kind: string) => SELLER_KINDS.find(([k]) => k === kind)?.[1] ?? "murugan";
+const photoOf = (kind: string) => SELLER_KINDS.find(([k]) => k === kind)?.[1] ?? "trader";
 
 // ---------------------------------------------------------------- the seller's own profile (kept apart from the buyer's)
 export type SellerProfile = {

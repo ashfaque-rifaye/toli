@@ -7,7 +7,7 @@ import { Link, useParams } from "react-router-dom";
 import { listen, sttSupported } from "../../voice";
 import { Home } from "./Home";
 import { useFg } from "../store";
-import { Ic, Logo, Page, ph, Wave } from "../ui";
+import { Ic, Logo, Page, ph, VID, Wave } from "../ui";
 import { AiTag, Orb, REF_PRICE, ROLE_ITEMS, ROLE_LOOKING, ROLE_PHOTO, Sparkle, useProfile } from "../kit";
 import { ai } from "../../desk/api";
 
@@ -32,7 +32,9 @@ export function Auth({ photo, ghost, sub, step, children, pos = "center", quote,
   return (
     <Page photo={photo}>
       <main className="frame fgFrame">
-        <img key={photo} className="ph drift fgFadeIn" src={ph(photo)} alt="" style={{ objectPosition: pos, maxHeight: "none" }} />
+        {VID[photo] && !matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? <video key={photo} className="ph fgFadeIn" src={VID[photo]} poster={ph(photo)} muted autoPlay loop playsInline preload="metadata" aria-hidden="true" style={{ objectPosition: pos, maxHeight: "none" }} />
+          : <img key={photo} className="ph drift fgFadeIn" src={ph(photo)} alt="" style={{ objectPosition: pos, maxHeight: "none" }} />}
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,var(--m0),rgba(0,0,0,0) 45%),linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 45%)" }} />
         <Link className="pill" to="/" style={{ position: "absolute", left: 24, top: 22, zIndex: 5, padding: "0 22px 0 12px" }}><Logo /></Link>
         <h1 className="ghost fgAuthGhost">{ghost}</h1>
@@ -67,7 +69,7 @@ export function SignIn() {
   const [lang, setLang] = useState("English");
   const ok = phone.replace(/\D/g, "").length === 10;
   return (
-    <Auth photo={seller ? "murugan" : "apartment"} pos="center 60%" step={0} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back="/" {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
+    <Auth photo={seller ? "farmer" : "neighbours"} pos="center 55%" step={0} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back="/" {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
       <H2 t={seller ? "Register to sell" : "Sign in"} s={seller ? "Traders, farmers, brands, distributors, dealers, brokers, commission agents and sales executives. Start with your mobile number." : "Use your mobile number. We send a 6-digit code by SMS, or Toli can call and read it out."} />
       <label htmlFor="ph" className="lbl" style={{ marginBottom: 8 }}>Mobile number</label>
       <div className="row" style={{ gap: 10 }}>
@@ -98,7 +100,7 @@ export function Code() {
   useEffect(() => { refs.current[0]?.focus(); }, []);
   const full = d.every((x) => x);
   return (
-    <Auth photo={seller ? "murugan" : "apartment"} pos="center 60%" step={1} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back={seller ? "/sell" : "/signin"} {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
+    <Auth photo={seller ? "farmer" : "neighbours"} pos="center 55%" step={1} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back={seller ? "/sell" : "/signin"} {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
       <H2 t="Enter the code" s={<>Sent to your mobile. <Link to={seller ? "/sell" : "/signin"} className="ac" style={{ fontWeight: 700 }}>Change number</Link></>} />
       <div className="row" style={{ gap: 10 }}>
         {d.map((x, i) => (
@@ -158,7 +160,7 @@ export function Onboard() {
   };
 
   if (step === "you") return (
-    <Auth photo="apartment" pos="center 60%" step={2} ghost={<>Nice To<br />Meet You</>} sub="Toli uses your name on calls to sellers and on every bill." back="/start/code">
+    <Auth photo="neighbours" pos="center 55%" step={2} ghost={<>Nice To<br />Meet You</>} sub="Toli uses your name on calls to sellers and on every bill." back="/start/code">
       <H2 t="What should Toli call you?" s="Your name, as sellers and your team will see it." />
       <label><span className="lbl">Your name</span><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Senthil Kumar" style={{ marginTop: 7 }} /></label>
       <button className="btn" style={{ width: "100%", marginTop: 24 }} disabled={!name.trim()} onClick={() => { save({ name: name.trim() }); identify({ name: name.trim() } as any); nav("/start/role"); }}>Continue <Ic n="arrow" s={17} /></button>

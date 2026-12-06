@@ -303,7 +303,7 @@ export function PoolDetail() {
         <div className="card">
           <Head t={`${p.members} buyers in this pool`} right={<span className="mt" style={{ fontSize: 13 }}>you and {p.members - 1} more</span>} />
           <div className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-            <img src={ph("kitchen")} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover" }} />
+            <img src={ph("mess")} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover" }} />
             <b style={{ flex: 1.4 }}>{myBiz()} (you)</b><span className="mt" style={{ flex: 1 }}>{readProfile().area || p.area}</span><b className="mono" style={{ flex: 0.6 }}>{kg(mine, p.unit)}</b><Chip cls="okb">In</Chip>
           </div>
           {sample.map(([k, n, a]) => (
@@ -466,8 +466,8 @@ export function LiveCall() {
     } catch (e) { setErr((e as Error).message); } finally { setRunning(false); }
   }
 
-  if (!state) return <Screen ghost="Toli Is Bargaining" photo="murugan"><Loading /></Screen>;
-  if (!p) return <Screen ghost="Toli Is Bargaining" photo="murugan"><NoPool /></Screen>;
+  if (!state) return <Screen ghost="Toli Is Bargaining" photo="trader"><Loading /></Screen>;
+  if (!p) return <Screen ghost="Toli Is Bargaining" photo="trader"><NoPool /></Screen>;
   const active = cur ?? shown[shown.length - 1]?.seller ?? "murugan";
   const s = sellerOf(state, active);
   const qs = latestQuotes(p);
@@ -767,12 +767,12 @@ export function Track() {
   const nav = useFlowNav();
   const p = currentPool(state);
   const o = orderOf(state, p);
-  if (!state) return <Screen ghost="On The Way" photo="truck1"><Loading /></Screen>;
+  if (!state) return <Screen ghost="On The Way" photo="ftruck"><Loading /></Screen>;
   const q = o ? kg(o.qty, o.unit) : "the pool";
   const tl: [any, string, string, boolean][] = [["check", "Loaded at Koyambedu", `${q} weighed and photographed`, true], ["check", "Left the market", "TN 09 BX 4471 · driver Kumar", true],
     ["truck", "Drop 6 of 11", "Ponni Biryani Centre", true], ["pin", "Your kitchen", "about 50 minutes away", false], ["camera", "Photo check", "when it arrives", false]];
   return (
-    <Screen ghost="On The Way" photo="truck1" pos="center 60%" tab={<Steps active={5} />}>
+    <Screen ghost="On The Way" photo="ftruck" pos="center 60%" tab={<Steps active={5} />}>
       <Grid cols="1.4fr 1fr">
         <div className="card" style={{ padding: 0, overflow: "hidden", position: "relative" }}>
           <img src={ph("truck2")} alt="The delivery tempo" style={{ width: "100%", height: 230, objectFit: "cover", display: "block" }} />
@@ -800,7 +800,7 @@ export function Track() {
             </div>
           </div>
           <div className="gl" style={{ borderRadius: 30, padding: 18, marginTop: 16 }}>
-            <div className="row"><img src={ph("porters")} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover", objectPosition: "30% 30%" }} /><span style={{ flex: 1 }}><b>Driver Kumar</b><br /><span className="mt" style={{ fontSize: 12 }}>Speaks Tamil · 4.8 rating</span></span></div>
+            <div className="row"><img src={ph("verify")} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover", objectPosition: "30% 30%" }} /><span style={{ flex: 1 }}><b>Driver Kumar</b><br /><span className="mt" style={{ fontSize: 12 }}>Speaks Tamil · 4.8 rating</span></span></div>
           </div>
           <button className="btn" style={{ width: "100%", marginTop: 12 }} disabled={!o} onClick={() => nav("/app/proof")}>Delivered: check the photo <Ic n="arrow" s={17} /></button>
         </div>

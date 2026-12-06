@@ -62,7 +62,7 @@ function useWindowClip(frame: React.RefObject<HTMLElement | null>, win: React.Re
   }, [frame, win]);
 }
 
-// The hero turns through Toli's use cases, one slide each: its photo (real, credited), the request in the tab, and the deal in
+// The hero turns through Toli's use cases, one slide each: its photo (real and credited, or AI-generated with Google Flow and labelled), the request in the tab, and the deal in
 // the glass card. Photos crossfade with a slow drift; a slide may carry a muted looping video with the photo as its poster.
 type Slide = {
   key: string; tag: string; photo: string; pos: string; video?: string; credit: [string, string, string];
@@ -70,28 +70,33 @@ type Slide = {
   card: { title: string; place: string; text: string; facts: [IconName, string][] };
 };
 const SLIDES: Slide[] = [
-  { key: "society", tag: "Housing societies", photo: "apartment", pos: "center 62%",
-    credit: ["Joel Samuel Raj", "CC BY-SA 4.0", "https://commons.wikimedia.org/wiki/File:An_apartment_in_OMR.jpg"],
+  { key: "society", tag: "Housing societies", photo: "fsociety", pos: "center 55%",
+    credit: ["Google Flow", "AI-generated image", ""],
     tab: [["users", "Buyers", "400 flats"], ["basket", "Goods", "Monthly groceries"], ["pin", "Area", "OMR, Chennai"]], count: "400", countLabel: "Flats in one order",
     card: { title: "Sea Breeze Towers", place: "Housing society · OMR, Chennai", text: "One order for 400 flats. Toli split the bill per flat and paid the supplier only after the delivery photo passed.",
       facts: [["users", "400 flats"], ["rupee", "12% saved"], ["camera", "Photo passed"], ["truck", "1 delivery"]] } },
+  { key: "mess", tag: "Mess kitchens", photo: "mess", pos: "center 50%", video: "/art/flow/mess.mp4",
+    credit: ["Google Flow", "AI-generated image", ""],
+    tab: [["users", "Buyers", "38 kitchens"], ["basket", "Goods", "Tomato, onion"], ["clock", "Arrives", "Before 6 am"]], count: "38", countLabel: "Kitchens, one morning drop",
+    card: { title: "Annapoorna Mess", place: "Mess · Triplicane, Chennai", text: "Thirty-eight kitchens pooled their vegetables. The crates reached the back gate before the morning cooking, and the cook's photo released the payment.",
+      facts: [["users", "38 kitchens"], ["clock", "Before 6 am"], ["camera", "Photo passed"], ["rupee", "Pay on proof"]] } },
   { key: "cars", tag: "Cars", photo: "/art/cars/thar-roxx.jpg", pos: "center 60%",
     credit: ["The Drivers Hub", "CC BY 4.0", "https://commons.wikimedia.org/wiki/File:Mahindra_Thar_ROXX_on_dirt.jpg"],
     tab: [["users", "Buyers", "14 families"], ["basket", "Model", "Thar ROXX"], ["rupee", "Ask", "Fleet price"]], count: "14", countLabel: "Buyers, one dealer call",
     card: { title: "Arjun Motors", place: "Dealer · Anna Nagar, Chennai", text: "Fourteen buyers wanted the same SUV this month. Toli asked for a fleet price; the dealer agreed on the phone.",
       facts: [["users", "14 buyers"], ["rupee", "Fleet price"], ["shield", "Your yes first"], ["phone", "Phone deal"]] } },
-  { key: "kirana", tag: "Kirana stores", photo: "kirana", pos: "center 40%",
-    credit: ["Illustrative image", "", ""],
+  { key: "kirana", tag: "Kirana stores", photo: "fkirana", pos: "center 40%",
+    credit: ["Google Flow", "AI-generated image", ""],
     tab: [["store", "Buyers", "22 kiranas"], ["basket", "Goods", "Rice, dal, oil"], ["pin", "Area", "Mylapore"]], count: "22", countLabel: "Stores restocking together",
     card: { title: "Selvi Stores", place: "Kirana · Mylapore, Chennai", text: "Twenty-two corner stores restock together, so each gets the wholesale rate without a godown of its own.",
       facts: [["store", "22 stores"], ["rupee", "₹0 advance"], ["camera", "Photo proof"], ["clock", "Weekly"]] } },
-  { key: "trucks", tag: "Shared trucks", photo: "truck1", pos: "center 55%",
-    credit: ["SnapMeUp", "CC BY-SA 4.0", "https://commons.wikimedia.org/wiki/File:Tata_Ace_Mini_Truck_(1).JPG"],
+  { key: "trucks", tag: "Shared trucks", photo: "ftruck", pos: "center 55%", video: "/art/flow/truck.mp4",
+    credit: ["Google Flow", "AI-generated image", ""],
     tab: [["truck", "Trip", "1 shared truck"], ["pin", "Route", "Koyambedu → T. Nagar"], ["users", "Drops", "9 buyers"]], count: "9", countLabel: "Drops on one trip",
     card: { title: "One trip, nine drops", place: "Mini truck · Koyambedu to T. Nagar", text: "Toli plans one route for the whole pool. Each drop is photographed, and each buyer pays for their own share.",
       facts: [["truck", "1 trip"], ["pin", "9 drops"], ["camera", "9 photos"], ["rupee", "Split fare"]] } },
-  { key: "market", tag: "Wholesale markets", photo: "vegshop", pos: "center 45%",
-    credit: ["Surya Prakash.S.A.", "CC BY-SA 3.0", "https://commons.wikimedia.org/wiki/File:Vegetable_shop_in_Saidapet.JPG"],
+  { key: "market", tag: "Wholesale markets", photo: "market", pos: "center 45%", video: "/art/flow/market.mp4",
+    credit: ["Google Flow", "AI-generated image", ""],
     tab: [["pin", "Area", "Anna Nagar"], ["basket", "Goods", "Red onion"], ["rupee", "Max price", "₹31 / kg"]], count: "38", countLabel: "Kitchens this week",
     card: { title: "Murugan Onion Traders", place: "Koyambedu Market, Chennai", text: "Phone-only wholesaler. Toli called, bargained ₹32.60 down to ₹29.35 a kilo, and he said “Deal”.",
       facts: [["basket", "5,507 kg"], ["rupee", "₹29.35 / kg"], ["camera", "Grade A"], ["phone", "Phone only"]] } },
@@ -203,7 +208,7 @@ function Hero({ active }: { active: string }) {
         </div>
       </div>
       {s.credit[2] ? <a className="fgCredit" href={s.credit[2]} target="_blank" rel="noreferrer">Photo: {s.credit[0]} · {s.credit[1]}</a>
-        : <span className="fgCredit">{s.credit[0]}</span>}
+        : <span className="fgCredit">{s.credit[1] ? `${s.credit[1]} · ${s.credit[0]}` : s.credit[0]}</span>}
       <Link to="/ai/team" className="fgHide fgHeroMark" aria-label="Meet the agent team"><img className="logo3d" src="/art/fg/brand/toli-mark-dark.png" alt="" /></Link>
     </main>
   );
@@ -296,7 +301,7 @@ function Call() {
         <Link className="btn2" to="/app/call" style={{ marginTop: 26 }}><Ic n="phone" s={16} />Try the live call screen</Link>
       </div>
       <div className="gl" style={{ borderRadius: 36, padding: 26, display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="row sb"><span className="row" style={{ gap: 10 }}><img src={ph("murugan")} alt="" style={{ width: 44, height: 44, borderRadius: "50%", objectFit: "cover" }} /><span><b>Murugan</b><br /><span className="mt" style={{ fontSize: 12 }}>Koyambedu · phone call</span></span></span><Wave n={12} /></div>
+        <div className="row sb"><span className="row" style={{ gap: 10 }}><img src={ph("trader")} alt="" style={{ width: 44, height: 44, borderRadius: "50%", objectFit: "cover" }} /><span><b>Murugan</b><br /><span className="mt" style={{ fontSize: 12 }}>Koyambedu · phone call</span></span></span><Wave n={12} /></div>
         <Bubble who="Toli" me text="Vanakkam anna, I’m Toli, an AI calling for 38 kitchens. 5,500 kilo onion this Friday. Rate enna?" />
         <Bubble who="Murugan" text="Kilo 32.60 aagum. Big order na konjam kammi pannalam." sub="It’s ₹32.60 a kilo. For a big order I can come down a bit." />
         <Bubble who="Toli" me text="Pool-ku ₹29.35 kudutha, pay on delivery photo. Advance illa. Ok-va?" />
@@ -362,7 +367,7 @@ function Promises() {
 function Sellers() {
   return (
     <section id="sellers" className="fgSec fgSplit">
-      <div className="fgPhotoCard" style={{ backgroundImage: `url(${ph("porters")})` }} role="img" aria-label="Porters at a Chennai market">
+      <div className="fgPhotoCard" style={{ backgroundImage: `url(${ph("agent")})` }} role="img" aria-label="A commission agent with farmers at a Chennai market (AI image)">
         <div className="gl" style={{ position: "absolute", left: 18, right: 18, bottom: 18, borderRadius: 26, padding: "18px 20px" }}>
           <b style={{ fontSize: 30, letterSpacing: "-.03em" }}>₹1.6 lakh</b><br /><span className="mt" style={{ fontSize: 13 }}>a typical pooled order, from one phone call</span>
         </div>
@@ -449,7 +454,7 @@ function Footer() {
           {SECTIONS.map(([id, t]) => <button key={id} className="fgTopLink" style={{ padding: 0 }} onClick={() => go(id)}>{t}</button>)}
           <Link to="/app">Buyer app</Link><Link to="/seller">Seller app</Link><Link to="/ai/team">Agent team</Link><Link to="/architecture">Architecture</Link><Link to="/ops">Ops desk</Link><Link to="/ops/audit">Audit</Link>
         </div>
-        <p className="fgNote" style={{ marginTop: 22 }}>Prototype for Build with Gemini. People, sellers and prices are fictional or indicative. Photos: Wikimedia Commons (credits in the app’s art folder).</p>
+        <p className="fgNote" style={{ marginTop: 22 }}>Prototype for Build with Gemini. People, sellers and prices are fictional or indicative. Photos: Wikimedia Commons (credits in the app’s art folder) and AI-generated scenes made with Google Flow, labelled where shown.</p>
       </div>
     </footer>
   );

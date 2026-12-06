@@ -73,7 +73,7 @@ export const ROLE_LOOKING: Record<string, string> = {
   "Housing society": "e.g. Monthly groceries for 400 flats, a better deal on water purifiers",
   other: "e.g. Anything you buy often or in bulk",
 };
-export const ROLE_PHOTO: Record<string, string> = { "Restaurant or mess": "kitchen", "Kirana shop": "kirana", "Housing society": "apartment", Wholesaler: "murugan" };
+export const ROLE_PHOTO: Record<string, string> = { "Restaurant or mess": "mess", "Kirana shop": "fkirana", "Housing society": "fsociety", Wholesaler: "trader" };
 /** Today's indicative single-buyer price, where Toli knows one. */
 export const REF_PRICE: Record<string, [number, string]> = { onion: [34, "kg"], tomato: [30, "kg"], rice: [62, "kg"], "toor dal": [148, "kg"], "cooking oil": [165, "litre"], potato: [32, "kg"], sugar: [44, "kg"], atta: [48, "kg"] };
 
@@ -193,10 +193,11 @@ const PHOTO_WORDS: [string, string[]][] = [
   ["spice", ["spice", "masala", "chilli", "turmeric", "dal", "paruppu", "oil", "ennai", "rice", "arisi", "அரிசி", "atta", "sugar", "grocer"]],
   ["veg", ["vegetable", "kaikari", "காய்கறி", "greens", "keerai", "potato", "carrot", "beans"]],
   ["biryani1", ["biryani", "caterer", "catering", "wedding"]], ["dosa", ["dosa", "idli", "tiffin", "hotel", "restaurant", "canteen", "eatery"]],
-  ["kitchen", ["mess", "kitchen", "samayal", "hostel", "pg"]], ["kirana", ["kirana", "provision", "shop", "store", "kadai", "கடை"]],
-  ["society", ["society", "residents", "association", "committee"]], ["apartment", ["flats", "apartment", "omr", "gated", "purifier", "solar"]],
-  ["onionsacks", ["mandi", "wholesale", "trader", "godown", "tonne", "ton ", "sack", "bags"]], ["mkt4", ["koyambedu", "market"]],
-  ["porters", ["broker", "commission", "agent", "middleman", "executive", "farmer", "vivasayi"]], ["truck1", ["lorry", "truck", "tempo", "vehicle", "transport", "deliver"]],
+  ["mess", ["mess", "kitchen", "samayal", "hostel", "pg"]], ["fkirana", ["kirana", "provision", "shop", "store", "kadai", "கடை"]],
+  ["fsociety", ["society", "residents", "association", "committee", "gate"]], ["neighbours", ["together", "neighbour", "group", "pool"]], ["apartment", ["flats", "apartment", "omr", "gated", "purifier", "solar"]],
+  ["trader", ["mandi", "wholesale", "trader", "godown", "tonne", "ton ", "sack", "bags"]], ["market", ["koyambedu", "market"]],
+  ["agent", ["broker", "commission", "agent", "middleman", "executive"]], ["farmer", ["farmer", "vivasayi", "grower", "farm", "harvest", "hosur"]],
+  ["ftruck", ["lorry", "truck", "tempo", "vehicle", "transport", "deliver"]], ["verify", ["proof", "weigh", "scale", "photo of"]],
   ["tnagar", ["t nagar", "t. nagar", "pondy bazaar"]], ["vegshop", ["saidapet"]],
   ["cars/creta.jpg", ["creta"]], ["cars/nexon-ev.jpg", ["nexon"]], ["cars/seltos.jpg", ["seltos"]], ["cars/brezza.jpg", ["brezza"]], ["cars/punch-ev.jpg", ["punch"]],
   ["cars/innova-hycross.jpg", ["innova", "hycross"]], ["cars/grand-vitara.jpg", ["vitara"]], ["cars/city.jpg", ["honda city"]], ["cars/creta-hero.jpg", [" car", "suv", "dealer", "showroom"]],

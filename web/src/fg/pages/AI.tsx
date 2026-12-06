@@ -146,7 +146,7 @@ export function Rules() {
   const { state } = useFg();
   const ap = state?.approvals ?? [];
   return (
-    <Screen ghost="Rules Before Money" photo="kitchen" gs={78} nav={AI_NAV} active="shield"
+    <Screen ghost="Rules Before Money" photo="mess" gs={78} nav={AI_NAV} active="shield"
       tab={<><Field icon="shield" label="Buyer" value={readProfile().business || "Annapoorna Mess"} caret={false} /><Field icon="users" label="Approver" value={readProfile().name || "Senthil"} caret={false} /></>}>
       <Grid cols="1fr 1.2fr">
         <div className="card">
