@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { desk, unitRs } from "../desk/api";
 import { ME, useFg } from "./store";
+import { attachSphere, wakeSphere } from "./sphere";
 
 // ---------------------------------------------------------------- AI sparkle: marks every place where AI does the work
 const SPARK = "M10 2.5c.5 3.9 3.6 7 7.5 7.5-3.9.5-7 3.6-7.5 7.5-.5-3.9-3.6-7-7.5-7.5 3.9-.5 7-3.6 7.5-7.5zM18.5 1.5c.2 1.6 1.4 2.8 3 3-1.6.2-2.8 1.4-3 3-.2-1.6-1.4-2.8-3-3 1.6-.2 2.8-1.4 3-3zM18.5 14.5c.2 1.6 1.4 2.8 3 3-1.6.2-2.8 1.4-3 3-.2-1.6-1.4-2.8-3-3 1.6-.2 2.8-1.4 3-3z";
@@ -15,12 +16,27 @@ export function Sparkle({ s = 16, c = "currentColor", style }: { s?: number; c?:
 export const AiTag = ({ children = "AI" }: { children?: ReactNode }) => <span className="fgAi"><Sparkle s={12} />{children}</span>;
 
 // ---------------------------------------------------------------- the voice orb (replaces every microphone)
-// The voice lens: dark glass, a spectrum rim, a five-bar level meter. Still at rest; alive only when listening.
+// The voice sphere: a glass bubble with neon ribbons swirling inside (fg/sphere.ts, one shared WebGL renderer).
+// Slow swirl at rest; faster, brighter and rippling while listening. Without WebGL the old glass lens shows instead.
 export function Orb({ size = 84, live = false, label }: { size?: number; live?: boolean; label?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const [gl, setGl] = useState(false);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const off = attachSphere(c, () => liveRef.current);
+    setGl(!!off);
+    return () => off?.();
+  }, []);
+  useEffect(() => { if (live) wakeSphere(); }, [live]);
+  const px = Math.min(320, Math.round(size * 1.3 * (typeof devicePixelRatio === "number" ? Math.min(devicePixelRatio, 2) : 1)));
   return (
-    <span className={`fgOrb${live ? " live" : ""}${size < 50 ? " sm" : ""}`} style={{ fontSize: size }} aria-label={label} role={label ? "img" : undefined}>
+    <span className={`fgOrb${gl ? " gl" : ""}${live ? " live" : ""}${size < 50 ? " sm" : ""}`} style={{ fontSize: size }} aria-label={label} role={label ? "img" : undefined}>
+      <canvas ref={ref} width={px} height={px} aria-hidden="true" />
       <b className="rim" /><b className="ripple" />
-      <span className="core"><i /><i /><i /><i /><i /></span>
+      {!gl && <span className="core"><i /><i /><i /><i /><i /></span>}
     </span>
   );
 }

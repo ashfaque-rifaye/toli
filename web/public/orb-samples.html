@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Toli voice orb: pick one</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; background: radial-gradient(1200px 700px at 50% -10%, #1d2240, #0a0b14 60%); color: #e9ecf8; min-height: 100vh; }
+  header { padding: 28px 32px 6px; display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; }
+  .sub { color: #9aa3c4; margin: 4px 0 0; }
+  .toggle { display: flex; gap: 8px; }
+  .toggle button { font: inherit; padding: 9px 16px; border-radius: 99px; border: 1px solid #343a5c; background: #151933; color: #e9ecf8; cursor: pointer; }
+  .toggle button.on { background: #e9ecf8; color: #0a0b14; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; padding: 18px 32px 40px; }
+  .card { background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.09); border-radius: 26px; padding: 22px; display: flex; flex-direction: column; align-items: center; }
+  .stage { width: 100%; height: 220px; display: grid; place-items: center; }
+  .card h2 { margin: 6px 0 2px; font-size: 18px; align-self: flex-start; }
+  .card p { margin: 0; color: #9aa3c4; font-size: 13.5px; align-self: flex-start; }
+  .tag { font-size: 11px; letter-spacing: .08em; color: #7f88ad; align-self: flex-start; margin-top: 10px; }
+  .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e9ecf8; color: #0a0b14; font-weight: 700; font-size: 13px; margin-right: 8px; }
+  body.light { background: radial-gradient(1200px 700px at 50% -10%, #fff, #eef1f8 60%); color: #121528; }
+  body.light .card { background: #fff; border-color: #e3e7f2; }
+  body.light .card p, body.light .sub { color: #5d6482; }
+
+  /* ---------- 1. Cloud: soft blue sphere with drifting light (voice-chat style) */
+  .o1 { width: 150px; height: 150px; border-radius: 50%; position: relative; overflow: hidden;
+        background: radial-gradient(circle at 50% 120%, #2f6bff, #6fb5ff 45%, #dff0ff 80%); box-shadow: 0 20px 60px rgba(80,150,255,.35); }
+  .o1 i { position: absolute; inset: -30%; border-radius: 50%; filter: blur(18px); mix-blend-mode: screen; animation: drift 9s ease-in-out infinite; }
+  .o1 i:nth-child(1) { background: radial-gradient(circle at 30% 40%, rgba(255,255,255,.95), transparent 40%); }
+  .o1 i:nth-child(2) { background: radial-gradient(circle at 70% 60%, rgba(120,200,255,.9), transparent 45%); animation-duration: 12s; animation-direction: reverse; }
+  .o1 i:nth-child(3) { background: radial-gradient(circle at 50% 80%, rgba(40,90,255,.9), transparent 45%); animation-duration: 15s; }
+  @keyframes drift { 0%,100% { transform: translate(0,0) rotate(0) } 33% { transform: translate(8%,-6%) rotate(120deg) } 66% { transform: translate(-6%,7%) rotate(240deg) } }
+  .live .o1 { animation: breathe 1.2s ease-in-out infinite; }
+  .live .o1 i { animation-duration: 3s; }
+
+  /* ---------- 2. Halo: glass core with a living rainbow edge glow (phone-assistant style) */
+  .o2 { width: 150px; height: 150px; border-radius: 50%; position: relative; display: grid; place-items: center; }
+  .o2::before { content: ""; position: absolute; inset: -6px; border-radius: 50%;
+        background: conic-gradient(from var(--a), #ff5f6d, #ffc371, #47e891, #2ec5ff, #a66bff, #ff5f6d); filter: blur(14px); opacity: .85; animation: spin 6s linear infinite; }
+  .o2::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+        background: conic-gradient(from var(--a), #ff5f6d, #ffc371, #47e891, #2ec5ff, #a66bff, #ff5f6d); animation: spin 6s linear infinite;
+        -webkit-mask: radial-gradient(circle, transparent 66%, #000 68%); mask: radial-gradient(circle, transparent 66%, #000 68%); }
+  .o2 b { position: relative; z-index: 1; width: 132px; height: 132px; border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.35), rgba(255,255,255,.04) 45%), radial-gradient(circle at 50% 60%, #241d4a, #0c0b1d); box-shadow: inset 0 0 30px rgba(160,120,255,.35); }
+  @property --a { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  @keyframes spin { to { --a: 360deg } }
+  .live .o2::before { opacity: 1; filter: blur(22px); animation-duration: 2s; }
+  .live .o2::after { animation-duration: 2s; }
+
+  /* ---------- 3. Aurora: blurred multi-colour swirl, no edge (four-colour assistant style) */
+  .o3 { width: 160px; height: 160px; border-radius: 50%; position: relative; }
+  .o3 i { position: absolute; width: 70%; height: 70%; border-radius: 50%; filter: blur(22px); opacity: .9; animation: orbit 7s linear infinite; transform-origin: 50% 50%; }
+  .o3 i:nth-child(1) { background: #4285f4; left: 0; top: 0; }
+  .o3 i:nth-child(2) { background: #ea4335; right: 0; top: 10%; animation-delay: -1.75s; }
+  .o3 i:nth-child(3) { background: #fbbc04; right: 5%; bottom: 0; animation-delay: -3.5s; }
+  .o3 i:nth-child(4) { background: #34a853; left: 5%; bottom: 5%; animation-delay: -5.25s; }
+  .o3::after { content: ""; position: absolute; inset: 22%; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.85), rgba(255,255,255,0) 70%); filter: blur(6px); }
+  @keyframes orbit { 0% { transform: rotate(0) translateX(10px) rotate(0) } 100% { transform: rotate(360deg) translateX(10px) rotate(-360deg) } }
+  .live .o3 { animation: breathe 1s ease-in-out infinite; }
+  .live .o3 i { animation-duration: 2.2s; }
+
+  /* ---------- 4. Liquid: WebGL noise sphere (canvas) */
+  canvas.o4 { width: 170px; height: 170px; }
+
+  /* ---------- 5. Nebula: particle sphere (canvas) */
+  canvas.o5 { width: 180px; height: 180px; }
+
+  /* ---------- 6. Ember: Toli brand, violet core with warm glow and voice ripples */
+  .o6 { width: 140px; height: 140px; border-radius: 50%; position: relative;
+        background: radial-gradient(circle at 40% 32%, #fff7e8 0 6%, #ffb36b 18%, #ff5e8a 42%, #6f3cff 75%, #2a145f);
+        box-shadow: 0 0 40px rgba(255,110,140,.55), 0 0 90px rgba(120,70,255,.45); animation: glow 4s ease-in-out infinite; }
+  .o6 span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(255,160,180,.6); opacity: 0; }
+  .live .o6 span { animation: ripple 1.6s ease-out infinite; }
+  .live .o6 span:nth-child(2) { animation-delay: .53s; } .live .o6 span:nth-child(3) { animation-delay: 1.06s; }
+  @keyframes glow { 0%,100% { box-shadow: 0 0 40px rgba(255,110,140,.5), 0 0 90px rgba(120,70,255,.4) } 50% { box-shadow: 0 0 55px rgba(255,140,120,.7), 0 0 120px rgba(140,80,255,.55) } }
+  @keyframes ripple { from { transform: scale(1); opacity: .8 } to { transform: scale(1.7); opacity: 0 } }
+  @keyframes breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.07) } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Toli voice orb: pick one</h1><p class="sub">All six move live. Press “Listening” to see each one react to a voice. Reply with the number.</p></div>
+  <div class="toggle"><button id="idle" class="on">Idle</button><button id="live">Listening</button><button id="theme">Light background</button></div>
+</header>
+<main>
+  <section class="card"><div class="stage"><div class="o1"><i></i><i></i><i></i></div></div>
+    <h2><span class="num">1</span>Cloud</h2><p>Soft blue sphere, light drifting inside like clouds. Calm, closest to the ChatGPT voice look.</p><span class="tag">CSS · VERY LIGHT</span></section>
+  <section class="card"><div class="stage"><div class="o2"><b></b></div></div>
+    <h2><span class="num">2</span>Halo</h2><p>Dark glass core, a rainbow edge that glows and turns. Brightens and speeds up while listening.</p><span class="tag">CSS · LIGHT</span></section>
+  <section class="card"><div class="stage"><div class="o3"><i></i><i></i><i></i><i></i></div></div>
+    <h2><span class="num">3</span>Aurora</h2><p>Four Google colours swirling as soft light, no hard edge. Ties Toli to “powered by Gemini”.</p><span class="tag">CSS · LIGHT</span></section>
+  <section class="card"><div class="stage"><canvas class="o4" id="c4" width="340" height="340"></canvas></div>
+    <h2><span class="num">4</span>Liquid</h2><p>A real 3D liquid sphere (shader): the surface ripples, and bulges with the voice.</p><span class="tag">WEBGL · HEAVIER</span></section>
+  <section class="card"><div class="stage"><canvas class="o5" id="c5" width="360" height="360"></canvas></div>
+    <h2><span class="num">5</span>Nebula</h2><p>A turning globe of glowing points. Points scatter outward when it hears you.</p><span class="tag">CANVAS · MEDIUM</span></section>
+  <section class="card"><div class="stage"><div class="o6"><span></span><span></span><span></span></div></div>
+    <h2><span class="num">6</span>Ember</h2><p>Toli’s own: violet to warm coral glow, slow breath at rest, ripples when listening.</p><span class="tag">CSS · VERY LIGHT</span></section>
+</main>
+<script>
+let live = false;
+const setLive = (v) => { live = v; document.body.classList.toggle("live", v); idle.classList.toggle("on", !v); liveBtn.classList.toggle("on", v); };
+const idle = document.getElementById("idle"), liveBtn = document.getElementById("live");
+idle.onclick = () => setLive(false); liveBtn.onclick = () => setLive(true);
+document.getElementById("theme").onclick = (e) => { const l = document.body.classList.toggle("light"); e.target.textContent = l ? "Dark background" : "Light background"; };
+// fake voice level while "listening"
+let level = 0; const lvl = (t) => live ? 0.35 + 0.35 * Math.abs(Math.sin(t * 0.004) * Math.sin(t * 0.011 + 1)) : 0;
+
+// 4. WebGL liquid sphere: ray-marched sphere with animated noise on the surface
+(function () {
+  const c = document.getElementById("c4"), gl = c.getContext("webgl"); if (!gl) return;
+  const vs = "attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}";
+  const fs = `precision highp float;uniform vec2 r;uniform float t;uniform float a;
+  float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+  float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+   return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+              mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+  float sd(vec3 p){return length(p)-0.78-(n(p*2.2+t*.35)-.5)*(0.16+a*0.35);}
+  void main(){vec2 uv=(gl_FragCoord.xy*2.-r)/r.y;vec3 ro=vec3(0,0,2.6),rd=normalize(vec3(uv,-2.6));float d=0.;vec3 p;bool hit=false;
+   for(int i=0;i<70;i++){p=ro+rd*d;float s=sd(p);if(s<.002){hit=true;break;}d+=s*.6;if(d>5.)break;}
+   if(!hit){float g=exp(-3.*max(length(uv)-.8,0.));gl_FragColor=vec4(vec3(.35,.45,1.)*g*.35,g*.35);return;}
+   vec2 e=vec2(.002,0);vec3 nn=normalize(vec3(sd(p+e.xyy)-sd(p-e.xyy),sd(p+e.yxy)-sd(p-e.yxy),sd(p+e.yyx)-sd(p-e.yyx)));
+   float fr=pow(1.-max(dot(nn,-rd),0.),2.5);float dif=max(dot(nn,normalize(vec3(-.5,.8,.6))),0.);
+   vec3 col=mix(vec3(.08,.12,.55),vec3(.45,.75,1.),dif)+fr*vec3(.7,.5,1.)+pow(max(dot(reflect(rd,nn),normalize(vec3(-.4,.7,.6))),0.),40.)*.9;
+   gl_FragColor=vec4(col,1);}`;
+  const sh = (ty, src) => { const s = gl.createShader(ty); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  const ur = gl.getUniformLocation(pr, "r"), ut = gl.getUniformLocation(pr, "t"), ua = gl.getUniformLocation(pr, "a");
+  let sm = 0;
+  const loop = (t) => { sm += (lvl(t) - sm) * .1; gl.viewport(0, 0, c.width, c.height); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(ur, c.width, c.height); gl.uniform1f(ut, t / 1000 * (1 + sm * 2)); gl.uniform1f(ua, sm); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+})();
+
+// 5. particle sphere
+(function () {
+  const c = document.getElementById("c5"), x = c.getContext("2d"), N = 700, pts = [];
+  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, rr = Math.sqrt(1 - y * y), th = i * 2.399963; pts.push([Math.cos(th) * rr, y, Math.sin(th) * rr]); }
+  let sm = 0;
+  const loop = (t) => { sm += (lvl(t) - sm) * .1; x.clearRect(0, 0, c.width, c.height); const R = 120 * (1 + sm * .18), a = t * .0004, cx = c.width / 2, cy = c.height / 2;
+    const g = x.createRadialGradient(cx, cy, 10, cx, cy, 170); g.addColorStop(0, "rgba(120,140,255,.25)"); g.addColorStop(1, "rgba(120,140,255,0)"); x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+    for (const [px, py, pz] of pts) { const X = px * Math.cos(a) - pz * Math.sin(a), Z = px * Math.sin(a) + pz * Math.cos(a);
+      const j = 1 + sm * .35 * Math.sin(px * 9 + t * .006) * Math.cos(py * 7);
+      const sx = cx + X * R * j, sy = cy + py * R * j, d = (Z + 1) / 2;
+      x.fillStyle = `hsla(${220 + 80 * (py + 1) / 2},90%,${55 + 25 * d}%,${.25 + .75 * d})`; x.beginPath(); x.arc(sx, sy, .8 + 1.6 * d, 0, 6.283); x.fill(); }
+    requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

@@ -665,3 +665,15 @@ html:has(.fg) { scroll-behavior: smooth; }
 .fg .fgReview { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .fg .fgReview label { display: flex; flex-direction: column; gap: 7px; }
 @media (max-width: 900px) { .fg .fgKnowGrid, .fg .fgReview { grid-template-columns: 1fr; } .fg .fgTalkThread { max-height: 300px; } }
+
+/* ---------- voice sphere (WebGL, fg/sphere.ts): replaces the glass lens wherever WebGL works */
+.fg .fgOrb canvas { display: none; }
+.fg .fgOrb.gl { background: none; box-shadow: none; overflow: visible; }
+.fg .fgOrb.gl::before, .fg .fgOrb.gl .rim { display: none; }
+/* the canvas is 1.28× the orb so the outer glow can spill past the sphere's edge */
+.fg .fgOrb.gl canvas { display: block; position: absolute; left: 50%; top: 50%; width: 128%; height: 128%; transform: translate(-50%, -50%); pointer-events: none; }
+.fg .fgOrb.gl.live canvas { animation: fgSphereBeat 1.1s ease-in-out infinite; }
+.fg .fgOrb.gl .ripple { box-shadow: 0 0 0 1.5px rgba(150, 120, 255, .55), 0 0 18px rgba(120, 160, 255, .35); }
+@keyframes fgSphereBeat { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.06); } }
+.fg :is(a, button, .fgOrbBtn):hover .fgOrb.gl canvas { filter: brightness(1.12) saturate(1.1); }
+@media (prefers-reduced-motion: reduce) { .fg .fgOrb.gl.live canvas { animation: none; } }
