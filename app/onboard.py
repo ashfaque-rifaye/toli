@@ -106,13 +106,56 @@ def priorities_in(t: str) -> list[str]:
     return [lbl for _, lbl in sorted(hits)]
 
 
+_BIZ_ROLE = re.compile(r"restaurant|mess|kirana|shop|society|office|hotel|caterer|school|hospital|bakery|wholesal|pg|hostel|canteen|kitchen", re.I)
+_CAMEL = {"deliver_to": "deliverTo", "deliver_when": "deliverWhen", "approve_above": "approveAbove", "lead_time": "leadTime", "min_order": "minOrder"}
+_NEED = {  # what Toli still has to ask, in words the model can turn into one question
+    "name": "their name", "role": "who they are buying for (a business, a housing society, or themselves and their family)",
+    "business": "the name of their business or society", "area": "their area (locality and city)", "buys": "the one item they want to buy",
+    "deliver_to": "exactly where it should be delivered", "deliver_when": "when it must arrive", "caps": "the most they would pay for it",
+    "priorities": "what matters most when Toli picks a seller", "approve": "above what order value Toli should check with them first",
+    "kind": "how they sell (farmer, wholesaler, brand, distributor, dealer, broker or agent)", "represents": "whose goods they sell",
+    "sells": "what they sell", "capacity": "how much they can supply and how often", "leadTime": "how soon they can deliver after an order",
+}
+
+
+def _with_heard(profile: dict, heard: BaseModel) -> dict:
+    """The profile as it will be after this turn: what the app already has plus what was just heard."""
+    p = dict(profile)
+    for k, v in heard.model_dump().items():
+        if v in ("", [], {}, None, 0, 0.0):
+            continue
+        p[_CAMEL.get(k, k)] = v
+    return p
+
+
+async def _not_done_until_complete(out, schema, prompt: str, profile: dict, missing, purpose: str, system: str):
+    """Code, not the model, decides when onboarding is finished. If the model says "all set" while something is still
+    unknown, Toli keeps going and asks for the first missing thing, in the person's language."""
+    gap = missing(_with_heard(profile, out.heard))
+    if not gap:
+        out.done = True if out.done else out.done
+        return out
+    if not out.done:
+        return out
+    need = _NEED.get(gap, gap)
+    try:
+        again = await gemini.generate_structured(schema, prompt + f"\n\nYou are NOT finished yet: you still need {need}. Do not summarise and do not say "
+                                                 "everything is set. Briefly acknowledge their last message, then ask one short question for it, in their language.",
+                                                 purpose=purpose, system=system, fast=True)
+        out.reply = again.reply
+    except Exception:  # noqa: BLE001
+        out.reply = f"One more thing before we finish: please tell me {need}."
+    out.done = False
+    return out
+
+
 def _missing(p: dict) -> str | None:
     if not p.get("name"):
         return "name"
     if not p.get("role"):
         return "role"
-    if not p.get("business"):
-        return "business"
+    if not p.get("business") and _BIZ_ROLE.search(str(p.get("role", ""))):
+        return "business"  # only a business or society has a name to give; a family buying a car does not
     if not p.get("area"):
         return "area"
     if not p.get("buys"):
@@ -236,7 +279,7 @@ async def turn(body: TurnIn) -> TurnOut:
         if out.heard.role:
             out.heard.role = norm_role(out.heard.role)
         out.heard.buys = out.heard.buys[:1]  # one item per buyer for now
-        return out
+        return await _not_done_until_complete(out, TurnOut, prompt, body.profile, _missing, "onboard", SYSTEM)
     except gemini.MockMode:
         return _scripted(body)
 
@@ -395,6 +438,6 @@ async def seller_turn(body: TurnIn) -> SellerTurnOut:
         last = next((m.text for m in reversed(body.messages) if m.role == "user"), "")
         if not out.heard.prices and last:
             out.heard.prices = prices_in(last)
-        return out
+        return await _not_done_until_complete(out, SellerTurnOut, prompt, body.profile, _seller_missing, "onboard_seller", SELLER_SYSTEM)
     except gemini.MockMode:
         return _seller_scripted(body.messages, body.profile)
