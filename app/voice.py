@@ -6,6 +6,7 @@ Works in every browser because the browser only records audio; recognition happe
 from __future__ import annotations
 
 import io
+import os
 import re
 import wave
 from typing import Optional
@@ -20,7 +21,7 @@ LANGUAGES: dict[str, str] = {
     "en": "English", "hi": "Hindi", "bn": "Bengali", "te": "Telugu", "mr": "Marathi", "ta": "Tamil", "ur": "Urdu",
     "gu": "Gujarati", "kn": "Kannada", "ml": "Malayalam", "or": "Odia", "pa": "Punjabi", "as": "Assamese",
 }
-TTS_MODEL = "gemini-3.8-flash-tts"
+TTS_MODEL = os.environ.get("TOLI_TTS_MODEL", "gemini-3.8-flash-tts")
 
 
 class Transcript(BaseModel):
@@ -33,7 +34,9 @@ async def transcribe(audio: bytes, mime_type: str, hint: Optional[str] = None) -
         return Transcript(transcript="Mujhe Pune mein Creta automatic chahiye, 20 lakh tak", language="hi")
     hint_txt = f" The speaker probably uses {LANGUAGES.get(hint, hint)}." if hint and hint != "auto" else ""
     system = (
-        "You transcribe short voice messages from Indian car buyers. Languages: "
+        "You transcribe short voice messages from Indian buyers and sellers (kitchens, shops, housing societies, traders, "
+        "farmers, agents, car buyers) talking to Toli, a buying assistant. Tamil speakers often mix English: when they "
+        "speak Tamil, write Tamil script; English words they use stay in Latin letters. Languages: "
         + ", ".join(LANGUAGES.values())
         + ". First identify the spoken language carefully (Bengali is not Hindi; Punjabi is not Hindi; Urdu is not Hindi), "
         "then write exactly what was said in THAT language's native script: Hindi/Marathi = Devanagari, Bengali/Assamese = "
@@ -88,7 +91,8 @@ async def speak(text: str, language: str = "en") -> Optional[bytes]:
         return await c.aio.models.generate_content(model=m, contents=prompt, config=cfg)
 
     try:
-        resp = await gemini.route("voice_tts", [TTS_MODEL, "gemini-3.8-flash-lite-tts"], call=run, studio_only=True)
+        # The free AI Studio key has no speech model, so Gemini TTS runs on Vertex (Google Cloud credits, daily cap).
+        resp = await gemini.route("voice_tts", [TTS_MODEL], call=run, vertex_only=True)
     except Exception:  # noqa: BLE001
         return None
     part = resp.candidates[0].content.parts[0].inline_data if resp.candidates else None

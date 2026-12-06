@@ -177,10 +177,12 @@ async def route(
     call: Callable[[genai.Client, str, bool], Awaitable[Any]],
     vertex_client: Callable[[], genai.Client] = client,
     studio_only: bool = False,
+    vertex_only: bool = False,
 ) -> Any:
     """Free AI Studio key first (each model in `models`), then billed Vertex with models[0]
-    (unless studio_only: then nothing billed is ever tried)."""
-    sc = studio_client()
+    (unless studio_only: then nothing billed is ever tried). vertex_only is for models the free
+    key does not offer at all (Gemini TTS): those go straight to Vertex on the Google Cloud credits."""
+    sc = None if vertex_only else studio_client()
     if sc is not None:
         for m in dict.fromkeys(models):
             if _studio_cooldown.get(m, 0) > time.monotonic():

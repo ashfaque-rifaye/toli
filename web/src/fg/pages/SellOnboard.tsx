@@ -8,7 +8,7 @@ import { ai, type SellerHeard } from "../../desk/api";
 import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
 import { useFlowNav } from "../flow";
 import { Ic } from "../ui";
-import { AiTag, Orb, Sparkle } from "../kit";
+import { AiTag, Orb, photoFor, Sparkle } from "../kit";
 import { Auth, H2, SELL_QUOTE } from "./Site";
 
 const STEPS = ["Phone", "Code", "Talk", "Check"];
@@ -29,12 +29,12 @@ const photoOf = (kind: string) => SELLER_KINDS.find(([k]) => k === kind)?.[1] ??
 // ---------------------------------------------------------------- the seller's own profile (kept apart from the buyer's)
 export type SellerProfile = {
   name: string; kind: string; business: string; represents: string; commission: string; area: string; reach: string;
-  sells: string[]; capacity: string; minOrder: string; prices: Record<string, { price: number; unit: string }>; delivery: string;
+  sells: string[]; capacity: string; minOrder: string; prices: Record<string, { price: number; unit: string }>; delivery: string; leadTime: string;
   langs: string[]; gstin: string; fssai: string; upi: string; done: boolean;
 };
 const KEY = "toli-seller";
 export const EMPTY_SELLER: SellerProfile = { name: "", kind: "", business: "", represents: "", commission: "", area: "", reach: "", sells: [], capacity: "",
-  minOrder: "", prices: {}, delivery: "", langs: ["Tamil", "English"], gstin: "", fssai: "", upi: "", done: false };
+  minOrder: "", prices: {}, delivery: "", leadTime: "", langs: ["Tamil", "English"], gstin: "", fssai: "", upi: "", done: false };
 export function readSeller(): SellerProfile {
   try { return { ...EMPTY_SELLER, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...EMPTY_SELLER }; }
 }
@@ -55,6 +55,7 @@ function merge(p: SellerProfile, h: SellerHeard): Partial<SellerProfile> {
   (["name", "business", "represents", "commission", "area", "reach", "capacity", "delivery"] as const).forEach(str);
   if (h.kind) out.kind = normKind(h.kind);
   if (h.min_order) out.minOrder = h.min_order;
+  if (h.lead_time?.trim()) out.leadTime = h.lead_time.trim();
   if (h.sells?.length) {
     const seen = new Set(p.sells.map((b) => b.toLowerCase()));
     const add = h.sells.map((b) => b.trim()).filter((b) => b && !seen.has(b.toLowerCase()) && seen.add(b.toLowerCase()));
@@ -120,7 +121,7 @@ export function SellTalk() {
     setRec(true); setHeard("");
     const langs = profRef.current.langs;
     const lang = langs.includes("Tamil") ? "ta-IN" : langs.includes("Hindi") ? "hi-IN" : "en-IN";
-    stop.current = listen(lang, (t, final) => { setHeard(t); if (final) send(t); }, () => { setRec(false); stop.current = null; });
+    stop.current = listen(lang, (t, final) => { setHeard(t || "…"); if (final) send(t); }, () => { setRec(false); stop.current = null; });
   }
 
   const agent = INTERMEDIARY.has(prof.kind);
@@ -129,7 +130,8 @@ export function SellTalk() {
     <div className={`fgKnow${v ? " on" : ""}${fresh.includes(k) ? " fresh" : ""}`}><span className="lbl">{label}</span><b>{v || <span className="mt">listening for it…</span>}</b></div>
   );
   return (
-    <Auth photo={photoOf(prof.kind)} ghost={<>Tell Toli<br />What You Sell</>} sub="No forms. Talk to Toli like you would to a buyer on the phone. It fills your seller profile as you speak." step={2} steps={STEPS} back="/sell/code" quote={SELL_QUOTE}>
+    <Auth photo={[...lines].reverse().filter((l) => l.role === "user").map((l) => photoFor(l.text)).find(Boolean)
+      ?? photoFor([prof.sells.join(" "), prof.kind].join(" ")) ?? photoOf(prof.kind)} ghost={<>Tell Toli<br />What You Sell</>} sub="No forms. Talk to Toli like you would to a buyer on the phone. It fills your seller profile as you speak." step={2} steps={STEPS} back="/sell/code" quote={SELL_QUOTE}>
       <div className="row sb" style={{ alignItems: "flex-end", marginBottom: 14 }}>
         <h2 className="h" style={{ fontSize: 30, lineHeight: 1.05, letterSpacing: "-.03em", margin: 0 }}>Talk to Toli</h2>
         <AiTag>Gemini listens</AiTag>
@@ -164,6 +166,7 @@ export function SellTalk() {
           <F k="reach" label="Delivers to" v={prof.reach} />
           <F k="sells" label="Sells" v={prof.sells.join(", ")} />
           <F k="capacity" label="Can supply" v={[prof.capacity, prof.minOrder && `min ${prof.minOrder}`].filter(Boolean).join(" · ")} />
+          <F k="leadTime" label="Delivers within" v={prof.leadTime} />
           <F k="prices" label="Usual price" v={prices.map(([i, c]) => `${i} ₹${c.price}/${c.unit}`).join(", ")} />
           <F k="langs" label="Speaks" v={prof.langs.join(", ")} />
         </div>
@@ -185,7 +188,7 @@ export function SellReview() {
   const ok = p.name.trim() && p.kind.trim() && p.area.trim() && p.sells.length > 0 && (agent ? p.represents.trim() : p.business.trim());
   const upiOk = !p.upi || /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(p.upi);
   return (
-    <Auth photo={photoOf(p.kind)} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN, FSSAI and payout UPI here: Toli never asks for these by voice." step={3} steps={STEPS} back="/sell/talk" quote={SELL_QUOTE}>
+    <Auth photo={photoFor([p.sells.join(" "), p.kind].join(" ")) ?? photoOf(p.kind)} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN, FSSAI and payout UPI here: Toli never asks for these by voice." step={3} steps={STEPS} back="/sell/talk" quote={SELL_QUOTE}>
       <H2 t={`${p.name ? p.name.split(" ")[0] + ", is" : "Is"} this right?`} s={<>Everything below came from your chat with Toli <Sparkle s={13} />. Tap any field to change it.</>} />
       <div className="fgReview">
         <label><span className="lbl">Your name</span><input value={p.name} onChange={(e) => set({ name: e.target.value })} /></label>
@@ -199,6 +202,7 @@ export function SellReview() {
         <label><span className="lbl">Delivers to</span><input value={p.reach} onChange={(e) => set({ reach: e.target.value })} placeholder="e.g. all of Chennai" /></label>
         <label><span className="lbl">Can supply</span><input value={p.capacity} onChange={(e) => set({ capacity: e.target.value })} placeholder="e.g. 2 tonnes a day" /></label>
         <label><span className="lbl">Smallest order</span><input value={p.minOrder} onChange={(e) => set({ minOrder: e.target.value })} placeholder="e.g. 50 kg" /></label>
+        <label style={{ gridColumn: "1 / -1" }}><span className="lbl">How soon, and at what hours</span><input value={p.leadTime} onChange={(e) => set({ leadTime: e.target.value })} placeholder="e.g. Next morning, 4 to 7 am" /></label>
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">Delivery</span><input value={p.delivery} onChange={(e) => set({ delivery: e.target.value })} placeholder="Own vehicle, buyer pickup, or needs transport" /></label>
       </div>
       <p className="lbl" style={{ margin: "20px 0 8px" }}>WHAT YOU SELL</p>

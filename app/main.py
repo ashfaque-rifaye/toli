@@ -346,6 +346,7 @@ class DeskToolIn(BaseModel):
 class DeskAgentIn(BaseModel):
     buyer: str = "annapoorna"
     messages: list[desk_agent.DeskMsg]
+    profile: dict = Field(default_factory=dict)  # what the buyer told Toli at sign-up (delivery place, time, limits)
 
 
 class DecideIn(BaseModel):
@@ -398,7 +399,7 @@ def desk_decide(approval_id: str, body: DecideIn) -> dict:
 @app.post("/api/desk/agent", response_model=desk_agent.DeskReply)
 async def desk_chat(body: DeskAgentIn) -> desk_agent.DeskReply:
     try:
-        return await desk_agent.respond(body.messages, body.buyer)
+        return await desk_agent.respond(body.messages, body.buyer, body.profile)
     except Exception as e:  # noqa: BLE001
         raise _ai_error(e) from e
 

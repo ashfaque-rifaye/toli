@@ -29,9 +29,10 @@ export function Orb({ size = 84, live = false, label }: { size?: number; live?: 
 export type Profile = {
   name: string; role: string; business: string; looking: string; area: string; gstin: string;
   buys: string[]; langs: string[]; caps: Record<string, { price: number; unit: string }>; approveAbove: number;
+  deliverTo: string; deliverWhen: string; priorities: string[];
 };
 const KEY = "toli-profile";
-export const EMPTY: Profile = { name: "", role: "", business: "", looking: "", area: "", gstin: "", buys: [], langs: ["Tamil", "English"], caps: {}, approveAbove: 100000 };
+export const EMPTY: Profile = { name: "", role: "", business: "", looking: "", area: "", gstin: "", buys: [], langs: ["Tamil", "English"], caps: {}, approveAbove: 100000, deliverTo: "", deliverWhen: "", priorities: [] };
 export function readProfile(): Profile {
   try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { return { ...EMPTY }; }
 }
@@ -120,7 +121,7 @@ export function Inbox() {
     const next: Msg[] = [...msgs, { role: "user", text: t }];
     setMsgs(next); setText(""); setBusy(true);
     try {
-      const r = await desk.chat(ME, next.map((m) => ({ role: m.role, text: m.text })));
+      const r = await desk.chat(ME, next.map((m) => ({ role: m.role, text: m.text })), readProfile());
       setMsgs([...next, { role: "model", text: r.text, steps: r.steps.filter((s) => s.ok).map((s) => s.summary) }]);
       await refresh();
     } catch { setMsgs([...next, { role: "model", text: "I couldn't reach the desk just now. Try again in a moment." }]); }
@@ -166,4 +167,33 @@ export function Inbox() {
     </>,
     host,
   );
+}
+
+// ---------------------------------------------------------------- photos that follow what the person says
+// Real, credited photos only (public/art). Each entry: photo key → words in English, Tanglish or Tamil script.
+const PHOTO_WORDS: [string, string[]][] = [
+  ["onion", ["onion", "vengayam", "வெங்காயம்", "pyaz", "kanda"]], ["tomato2", ["tomato", "thakkali", "தக்காளி"]],
+  ["banana", ["banana", "vaazhai", "vazhai", "வாழை", "plantain"]], ["coconut", ["coconut", "thengai", "தேங்காய்"]], ["mango", ["mango", "maanga", "மாங்காய்"]],
+  ["spice", ["spice", "masala", "chilli", "turmeric", "dal", "paruppu", "oil", "ennai", "rice", "arisi", "அரிசி", "atta", "sugar", "grocer"]],
+  ["veg", ["vegetable", "kaikari", "காய்கறி", "greens", "keerai", "potato", "carrot", "beans"]],
+  ["biryani1", ["biryani", "caterer", "catering", "wedding"]], ["dosa", ["dosa", "idli", "tiffin", "hotel", "restaurant", "canteen", "eatery"]],
+  ["kitchen", ["mess", "kitchen", "samayal", "hostel", "pg"]], ["kirana", ["kirana", "provision", "shop", "store", "kadai", "கடை"]],
+  ["society", ["society", "residents", "association", "committee"]], ["apartment", ["flats", "apartment", "omr", "gated", "purifier", "solar"]],
+  ["onionsacks", ["mandi", "wholesale", "trader", "godown", "tonne", "ton ", "sack", "bags"]], ["mkt4", ["koyambedu", "market"]],
+  ["porters", ["broker", "commission", "agent", "middleman", "executive", "farmer", "vivasayi"]], ["truck1", ["lorry", "truck", "tempo", "vehicle", "transport", "deliver"]],
+  ["tnagar", ["t nagar", "t. nagar", "pondy bazaar"]], ["vegshop", ["saidapet"]],
+  ["cars/creta.jpg", ["creta"]], ["cars/nexon-ev.jpg", ["nexon"]], ["cars/seltos.jpg", ["seltos"]], ["cars/brezza.jpg", ["brezza"]], ["cars/punch-ev.jpg", ["punch"]],
+  ["cars/innova-hycross.jpg", ["innova", "hycross"]], ["cars/grand-vitara.jpg", ["vitara"]], ["cars/city.jpg", ["honda city"]], ["cars/creta-hero.jpg", [" car", "suv", "dealer", "showroom"]],
+];
+/** The photo for the last thing mentioned in `text` (so the picture follows the conversation), or null. */
+export function photoFor(text: string): string | null {
+  const low = ` ${text.toLowerCase()} `;
+  let best: [number, string] | null = null;
+  for (const [k, ws] of PHOTO_WORDS) for (const w of ws) {
+    // whole-word start only, so "pg" doesn't match "upgrade" or "oil" match "toilet"
+    for (const m of low.matchAll(new RegExp(`(?<![a-z])${w.trim().replace(/\./g, "\\.")}`, "g"))) {
+      const i = m.index ?? -1; if (i >= 0 && (!best || i > best[0])) best = [i, k];
+    }
+  }
+  return best?.[1] ?? null;
 }

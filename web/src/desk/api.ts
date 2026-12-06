@@ -4,6 +4,7 @@ export type Line = { who: string; lang: string; text: string; en: string };
 export type Quote = { seller: string; sellerName: string; person: string; round: number; price: number; terms: string; total: number; outcome: "opening" | "accepted" | "countered"; transcript: Line[]; at: string };
 export type Pool = {
   id: string; good: string; goodName: string; unit: string; area: string; neededBy: string; status: string;
+  delivery?: Record<string, { to: string; window: string }>;
   members: number; qty: number; buyers: Record<string, number>; listPrice: number; benchmarkPrice: number; tierDiscount: number;
   quotes: Quote[]; award: string | null; approval: string | null; orderId: string | null;
 };
@@ -86,10 +87,11 @@ export const audit = {
 export type AiMatch = { text: string; matches: { key: string; name: string; score: number }[]; model: string };
 export type MarketCheck = { good: string; answer: string; sources: { title: string; url: string }[]; queries: string[]; model: string; grounded: boolean };
 export type OnboardHeard = { name: string; role: string; business: string; area: string; looking: string; buys: string[]; volume: string;
-  caps: { item: string; price: number; unit: string }[]; approve_above: number; langs: string[] };
+  caps: { item: string; price: number; unit: string }[]; approve_above: number; langs: string[];
+  deliver_to: string; deliver_when: string; priorities: string[] };
 export type OnboardTurn = { reply: string; heard: OnboardHeard; done: boolean };
 export type SellerHeard = { name: string; kind: string; business: string; represents: string; area: string; reach: string; sells: string[];
-  capacity: string; min_order: string; prices: { item: string; price: number; unit: string }[]; commission: string; delivery: string; langs: string[] };
+  capacity: string; min_order: string; prices: { item: string; price: number; unit: string }[]; commission: string; delivery: string; lead_time: string; langs: string[] };
 export type SellerTurn = { reply: string; heard: SellerHeard; done: boolean };
 export const ai = {
   sellerOnboard: (messages: { role: "toli" | "user"; text: string }[], profile: object) => req<SellerTurn>("/api/onboard/seller-turn", post({ messages, profile })),
@@ -103,7 +105,7 @@ export const desk = {
   tool: (name: string, args: Record<string, unknown> = {}) => req<ToolResult>(`/api/desk/tools/${name}`, post({ args })),
   gpay: (order_id: string, paymentData: unknown) => req<{ ok: boolean; summary: string }>("/api/desk/pay/googlepay", post({ order_id, paymentData })),
   decide: (id: string, approve: boolean, by: string) => req<Approval>(`/api/desk/approvals/${encodeURIComponent(id)}`, post({ approve, by })),
-  chat: (buyer: string, messages: { role: string; text: string }[]) => req<DeskReply>("/api/desk/agent", post({ buyer, messages })),
+  chat: (buyer: string, messages: { role: string; text: string }[], profile: object = {}) => req<DeskReply>("/api/desk/agent", post({ buyer, messages, profile })),
   reset: () => req<{ ok: boolean }>("/api/desk/reset", { method: "POST" }),
   phoneStatus: () => req<PhoneStatus>("/api/phone/status"),
   phoneCall: (pool_id: string, seller_id: string, phone = 0) => req<PhoneCall>("/api/phone/call", post({ pool_id, seller_id, phone })),

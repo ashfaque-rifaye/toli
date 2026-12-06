@@ -7,6 +7,7 @@ The buyer is fixed by the session (the person who is calling), so the model neve
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any, Optional
 
 from google.genai import types
@@ -21,18 +22,29 @@ MAX_STEPS = 8
 LANG_NAMES = {"ta": "Tamil (Tanglish is fine)", "hi": "Hindi (Hinglish is fine)", "en": "English"}
 
 
-def system_prompt(buyer_id: str, voice: bool = False) -> str:
+def system_prompt(buyer_id: str, voice: bool = False, profile: dict | None = None) -> str:
     b = BUYER_BY_ID.get(buyer_id) or BUYER_BY_ID["annapoorna"]
     goods = ", ".join(f"{g.key} ({g.name}, per {g.unit})" for g in GOODS.values())
+    pr = profile or {}
+    # The signed-in buyer's own details win over the demo account the desk books orders under.
+    person, place = pr.get("name") or b.person, pr.get("business") or b.name
+    kind, area = pr.get("role") or b.kind, (pr.get("area") or f"{b.area}, Chennai")
+    today = date.today()
     text = f"""You are Toli, a voice buying agent that lets small Indian businesses and households BUY TOGETHER and get big-buyer discounts.
-You are talking to {b.person} of {b.name} ({b.kind}, {b.area}, Chennai). Their preferred language: {LANG_NAMES.get(b.language, 'English')}.
+Today is {today:%A, %d %B %Y} ({today.isoformat()}). Work out dates like "this Friday" or "tomorrow" from today, as YYYY-MM-DD.
+You are talking to {person} of {place} ({kind}, {area}). Their preferred language: {LANG_NAMES.get(b.language, 'English')}.
 Reply in the language the person speaks, code-mixing like they do (Tanglish, Hinglish). Be warm, brief, practical.
 
 Goods Toli trades: {goods}.
 
 How you work (always use tools for facts; never invent prices, sellers or numbers):
 1. Understand the need. If they don't give a quantity, call check_inventory and suggest one.
-2. READ BACK the order in one sentence (good, quantity, by when) and wait for a yes before pooling.
+2. Know WHERE and WHEN it must arrive: the drop point (address or landmark, which gate) and the date and time window
+   (a mess needs vegetables before the morning cooking starts). Use the buyer's saved delivery place and time if given
+   below; otherwise ask. READ BACK the order in one sentence (good, quantity, grade, deliver to, date and time window)
+   and wait for a yes before pooling. Pass deliver_to and deliver_window to find_or_create_pool.
+   What Toli weighs when picking a seller: the buyer's price limit, the grade they asked for, whether the seller can
+   meet the time window at that drop point, the seller's verified-delivery record, and never paying an advance.
 3. find_or_create_pool: join the group buying the same thing. Tell them how many buyers and the big-buyer price.
 4. search_sellers, then call_seller for up to 3 sellers that can supply, then counter_offer each one.
    Prices are planned by code: you only report them. Never offer a number yourself.
@@ -46,9 +58,13 @@ How you work (always use tools for facts; never invent prices, sellers or number
 10. If they say "undo" or "cancel that", call undo_last.
 Always say the group saving in rupees. Say rupees the Indian way (lakh, thousand). Never read out ids or tool names.
 Never claim something is done unless a tool said so. If a tool returns an error, explain it simply and offer the next step."""
+    if profile:
+        keep = {k: profile.get(k) for k in ("name", "role", "business", "area", "deliverTo", "deliverWhen", "priorities", "caps", "approveAbove") if profile.get(k)}
+        if keep:
+            text += "\n\nWhat this buyer told Toli when they signed up (use it, confirm it, do not ask again): " + json.dumps(keep, ensure_ascii=False)
     if voice:
         text += ("\n\nThis is a live VOICE call: one or two short sentences per turn, then let them talk. Start with a one-line greeting "
-                 f"to {b.person} and ask what they need this week.")
+                 f"to {person} and ask what they need this week.")
     return text
 
 
@@ -68,7 +84,9 @@ ORDER = {"order_id": S}
 TOOLS = [types.Tool(function_declarations=[
     _fn("check_inventory", "The caller's stock, weekly use, days of cover, suggested order quantity and their max price policy.", {"good": S}),
     _fn("find_or_create_pool", "Join (or start) the group buying this good; returns members, pooled quantity and the big-buyer target price. Call only after the person confirmed the read-back.",
-        {"good": S, "qty": N, "needed_by": {"type": "string", "description": "YYYY-MM-DD, optional"}}, ["good", "qty"]),
+        {"good": S, "qty": N, "needed_by": {"type": "string", "description": "YYYY-MM-DD, optional"},
+         "deliver_to": {"type": "string", "description": "Exact drop point: address or landmark, gate or entrance"},
+         "deliver_window": {"type": "string", "description": "Time of day the goods must arrive, e.g. 'before 6 am', '2-4 pm'"}}, ["good", "qty"]),
     _fn("search_sellers", "Sellers who can supply this good for the pooled quantity, nearest first, incl. phone-only traders.", {"good": S, "qty": N}, ["good"]),
     _fn("call_seller", "Phone one seller for the whole pool and get their opening quote. Returns the call transcript.", SELLER, ["pool_id", "seller_id"]),
     _fn("counter_offer", "Ask the seller for the big-buyer price planned by code; they accept or counter.", SELLER, ["pool_id", "seller_id"]),
@@ -121,13 +139,13 @@ class DeskReply(BaseModel):
     source: str
 
 
-async def respond(history: list[DeskMsg], buyer_id: str) -> DeskReply:
+async def respond(history: list[DeskMsg], buyer_id: str, profile: dict | None = None) -> DeskReply:
     if gemini.mock_mode():
         return await _scripted(history[-1].text if history else "", buyer_id)
     contents = [types.Content(role="user" if m.role == "user" else "model", parts=[types.Part(text=m.text)]) for m in history[-16:]]
     steps, cards, proposal = [], [], None
     for _ in range(MAX_STEPS):
-        resp = await gemini.generate_with_tools(contents, purpose="desk_agent", system=system_prompt(buyer_id), tools=TOOLS)
+        resp = await gemini.generate_with_tools(contents, purpose="desk_agent", system=system_prompt(buyer_id, profile=profile), tools=TOOLS)
         cand = resp.candidates[0] if resp.candidates else None
         parts = (cand.content.parts if cand and cand.content else None) or []
         calls = [p.function_call for p in parts if p.function_call]

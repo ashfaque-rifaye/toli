@@ -8,7 +8,7 @@ import {
   approvalOf, currentPool, firstQuote, goodOf, latestQuotes, ME, myPools, orderOf, PERSON, sellerOf, sleep, stage, useFg,
 } from "../store";
 import GooglePayButton from "../../components/GooglePay";
-import { AiTag, Orb, readProfile, Sparkle, greeting, firstName, useProfile } from "../kit";
+import { AiTag, Orb, photoFor, readProfile, Sparkle, greeting, firstName, useProfile } from "../kit";
 import { Avs, Bar, Bubble, Chip, Field, Grid, Head, Ic, ph, Screen, Stat, Steps, Wave } from "../ui";
 
 const GOOD_PHOTO: Record<string, string> = { onion: "onion", tomato: "tomato6", oil: "spice", rice: "veg", purifier: "apartment", suv: "dealer" };
@@ -128,7 +128,7 @@ export function Need() {
   const [heard, setHeard] = useState("");
   const [rec, setRec] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [reply, setReply] = useState<{ text: string; steps: { tool: string; summary: string; ok: boolean }[] } | null>(null);
+  const [reply, setReply] = useState<{ text: string; steps: { tool: string; summary: string; ok: boolean }[]; poolId?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
@@ -136,7 +136,7 @@ export function Need() {
   const [mktBusy, setMktBusy] = useState(false);
   const [mktErr, setMktErr] = useState("");
 
-  const p = currentPool(state);
+  const p = currentPool(state, reply?.poolId) ?? currentPool(state);
   const joined = reply?.steps.some((s) => s.tool === "find_or_create_pool" && s.ok);
   const mine = p?.buyers[ME];
 
@@ -151,20 +151,25 @@ export function Need() {
     if (!said.trim()) return;
     setBusy(true); setErr(null); setText(said); setHeard(said);
     try {
-      const r = await desk.chat(ME, [{ role: "user", text: said }]);
-      setReply({ text: r.text, steps: r.steps.map((s) => ({ tool: s.tool, summary: s.summary, ok: s.ok })) });
+      const r = await desk.chat(ME, [{ role: "user", text: said }], readProfile());
+      // Show the pool this message actually joined, not whichever of the buyer's pools comes first.
+      const joinedPool = [...r.cards].reverse().find((c) => c.kind === "desk_find_or_create_pool")?.data?.pool?.id as string | undefined;
+      setReply({ text: r.text, steps: r.steps.map((s) => ({ tool: s.tool, summary: s.summary, ok: s.ok })), poolId: joinedPool });
       await refresh();
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
   const g = p ? goodOf(state, p.good) : undefined;
+  // The buyer's own price limit from sign-up, matched by item name ("tomato" → Tomato (hybrid)).
+  const myCap = p ? Object.entries(readProfile().caps).find(([item]) => p.goodName.toLowerCase().includes(item.split(" ").pop() ?? item))?.[1] : undefined;
   const rows: [Parameters<typeof Ic>[0]["n"], string, string][] = p && joined ? [
     ["basket", "Item", `${p.goodName}`], ["scale", "Your quantity", kg(mine ?? 0, p.unit)], ["eye", "Grade", "A · firm, no sprouting"],
-    ["cal", "Deliver by", new Date(p.neededBy).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })],
-    ["rupee", "Highest price", CAP[p.good] ? `${unitRs(CAP[p.good])} / ${p.unit} (your rule)` : "Your rule"], ["pin", "Deliver to", readProfile().business ? `${readProfile().business}${readProfile().area ? ", " + readProfile().area : ""}` : p.area],
+    ["cal", "Deliver by", new Date(p.neededBy).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }) + (p.delivery?.[ME]?.window || readProfile().deliverWhen ? `, ${p.delivery?.[ME]?.window || readProfile().deliverWhen}` : "")],
+    ["rupee", "Highest price", myCap ? `${unitRs(myCap.price)} / ${myCap.unit} (your rule)` : CAP[p.good] ? `${unitRs(CAP[p.good])} / ${p.unit} (your rule)` : "Your rule"], ["pin", "Deliver to", p.delivery?.[ME]?.to || readProfile().deliverTo || (readProfile().business ? `${readProfile().business}${readProfile().area ? ", " + readProfile().area : ""}` : p.area)],
+    ["shield", "Toli weighs", [...readProfile().priorities, "your price limit", "grade", "your time window", "verified deliveries", "no advance"].filter((x, i, a) => a.indexOf(x) === i).slice(0, 6).join(" · ")],
   ] : [];
   return (
-    <Screen ghost="What Do You Need?" photo="onion" pos="center 55%" tab={<Steps active={0} />}>
+    <Screen ghost="What Do You Need?" photo={photoFor(`${heard} ${text}`) ?? (p ? photoFor(p.goodName) : null) ?? "onion"} pos="center 55%" tab={<Steps active={0} />}>
       <Grid cols="1fr 1fr">
         <div className="gl" style={{ borderRadius: 30, padding: 28 }}>
           <span className="chip"><Sparkle s={12} /> {rec ? "Listening…" : heard ? "You said" : "Say it your way"}</span>
@@ -293,7 +298,7 @@ export function PoolDetail() {
   const sample: [string, string, string][] = [["biryani1", "Ponni Biryani Centre", "Triplicane"], ["dosa", "Udupi Tiffin House", "Kilpauk"], ["society", "Green Park Residents", "Anna Nagar W"], ["kirana", "Lakshmi Stores", "Shenoy Nagar"]];
   const st = stage(state, p);
   return (
-    <Screen ghost={`${p.goodName.split(" (")[0]} Pool · ${p.area}`} photo="onion" pos="center 55%" gs={74} active="grid" tab={<Steps active={Math.max(1, Math.min(st.step, 6))} />}>
+    <Screen ghost={`${p.goodName.split(" (")[0]} Pool · ${p.area}`} photo={photoFor(p.goodName) ?? "onion"} pos="center 55%" gs={74} active="grid" tab={<Steps active={Math.max(1, Math.min(st.step, 6))} />}>
       <Grid cols="1.2fr 1fr">
         <div className="card">
           <Head t={`${p.members} buyers in this pool`} right={<span className="mt" style={{ fontSize: 13 }}>you and {p.members - 1} more</span>} />

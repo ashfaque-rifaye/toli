@@ -5,7 +5,7 @@ import { ai, type OnboardHeard } from "../../desk/api";
 import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
 import { useFlowNav } from "../flow";
 import { Ic } from "../ui";
-import { AiTag, EMPTY, Orb, ROLE_ITEMS, ROLE_PHOTO, Sparkle, useProfile, type Profile } from "../kit";
+import { AiTag, EMPTY, Orb, photoFor, ROLE_ITEMS, ROLE_PHOTO, Sparkle, useProfile, type Profile } from "../kit";
 import { Auth, H2, QUOTES, ROLES } from "./Site";
 
 const STEPS = ["Phone", "Code", "Talk", "Check"];
@@ -37,8 +37,12 @@ function merge(p: Profile, h: OnboardHeard): Partial<Profile> {
   if (h.langs?.length) out.langs = [...new Set([...p.langs, ...h.langs])];
   if (h.caps?.length) out.caps = { ...p.caps, ...Object.fromEntries(h.caps.map((c) => [c.item.toLowerCase(), { price: c.price, unit: c.unit || "kg" }])) };
   if (h.approve_above > 0) out.approveAbove = h.approve_above;
+  if (h.deliver_to?.trim()) out.deliverTo = h.deliver_to.trim();
+  if (h.deliver_when?.trim()) out.deliverWhen = h.deliver_when.trim();
+  if (h.priorities?.length) out.priorities = h.priorities;
   return out;
 }
+const PRIORITIES = ["Lowest price", "Quality and grade", "On-time delivery", "Trusted seller", "Pay after delivery"];
 const voiceLang = (t: string) => (/[஀-௿]/.test(t) ? "ta-IN" : /[ऀ-ॿ]/.test(t) ? "hi-IN" : "en-IN");
 
 export function TalkOnboard() {
@@ -98,11 +102,13 @@ export function TalkOnboard() {
     setRec(true); setHeard("");
     const langs = profRef.current.langs;
     const lang = langs.includes("Tamil") || langs.includes("Tanglish") ? "ta-IN" : langs.includes("Hindi") ? "hi-IN" : "en-IN";
-    stop.current = listen(lang, (t, final) => { setHeard(t); if (final) send(t); }, () => { setRec(false); stop.current = null; });
+    stop.current = listen(lang, (t, final) => { setHeard(t || "…"); if (final) send(t); }, () => { setRec(false); stop.current = null; });
   }
 
   const roleKey = ROLES.find(([, t]) => t === prof.role)?.[1] ?? "";
-  const photo = ROLE_PHOTO[roleKey] ?? "apartment";
+  // The picture follows the conversation: the latest thing the buyer mentioned that we have a real photo of.
+  const photo = [...lines].reverse().filter((l) => l.role === "user").map((l) => photoFor(l.text)).find(Boolean)
+    ?? photoFor([prof.buys.join(" "), prof.business, prof.role].join(" ")) ?? ROLE_PHOTO[roleKey] ?? "apartment";
   const caps = Object.entries(prof.caps);
   const F = ({ k, label, v }: { k: keyof Profile; label: string; v: React.ReactNode }) => (
     <div className={`fgKnow${v ? " on" : ""}${fresh.includes(k) ? " fresh" : ""}`}><span className="lbl">{label}</span><b>{v || <span className="mt">listening for it…</span>}</b></div>
@@ -140,7 +146,10 @@ export function TalkOnboard() {
           <F k="business" label="Place" v={prof.business} />
           <F k="area" label="Area" v={prof.area} />
           <F k="buys" label="Buys" v={prof.buys.length ? prof.buys.join(", ") : ""} />
+          <F k="deliverTo" label="Deliver to" v={prof.deliverTo} />
+          <F k="deliverWhen" label="Deliver when" v={prof.deliverWhen} />
           <F k="caps" label="Price limits" v={caps.length ? caps.map(([i, c]) => `${i} ≤ ₹${c.price}/${c.unit}`).join(", ") : ""} />
+          <F k="priorities" label="Matters most" v={prof.priorities.join(" › ")} />
           <F k="approveAbove" label="Ask me above" v={prof.approveAbove && prof.approveAbove !== EMPTY.approveAbove ? `₹${prof.approveAbove.toLocaleString("en-IN")}` : ""} />
           <F k="langs" label="Speaks" v={prof.langs.join(", ")} />
         </div>
@@ -162,9 +171,9 @@ export function ReviewOnboard() {
   const roleKey = ROLES.find(([, t]) => t === p.role)?.[1] ?? "";
   const caps = Object.entries(p.caps);
   const suggestions = (ROLE_ITEMS[roleKey] ?? ROLE_ITEMS.other).filter((x) => !p.buys.some((b) => b.toLowerCase() === x.toLowerCase())).slice(0, 6);
-  const ok = p.name.trim() && p.role.trim() && p.business.trim();
+  const ok = p.name.trim() && p.role.trim() && p.business.trim() && p.deliverTo.trim() && p.deliverWhen.trim();
   return (
-    <Auth photo={ROLE_PHOTO[roleKey] ?? "apartment"} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN if you want it on bills. Change any of this later." step={3} steps={STEPS} back="/start/talk" quote={QUOTES[roleKey]}>
+    <Auth photo={photoFor([p.buys.join(" "), p.business, p.role].join(" ")) ?? ROLE_PHOTO[roleKey] ?? "apartment"} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN if you want it on bills. Change any of this later." step={3} steps={STEPS} back="/start/talk" quote={QUOTES[roleKey]}>
       <H2 t={`${p.name ? p.name.split(" ")[0] + ", is" : "Is"} this right?`} s={<>Everything below came from your chat with Toli <Sparkle s={13} />. Tap any field to change it.</>} />
       <div className="fgReview">
         <label><span className="lbl">Your name</span><input value={p.name} onChange={(e) => set({ name: e.target.value })} /></label>
@@ -174,6 +183,8 @@ export function ReviewOnboard() {
         <label><span className="lbl">{p.role === "Housing society" ? "Society name" : "Business name"}</span><input value={p.business} onChange={(e) => set({ business: e.target.value })} /></label>
         <label><span className="lbl">Area</span><input value={p.area} onChange={(e) => set({ area: e.target.value })} /></label>
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">What you’re looking for</span><textarea rows={2} value={p.looking} onChange={(e) => set({ looking: e.target.value })} /></label>
+        <label style={{ gridColumn: "1 / -1" }}><span className="lbl">Deliver to (address or landmark, which gate)</span><input value={p.deliverTo} onChange={(e) => set({ deliverTo: e.target.value })} placeholder="e.g. Back gate, 12 2nd Avenue, Anna Nagar" /></label>
+        <label style={{ gridColumn: "1 / -1" }}><span className="lbl">Deliver when (days and time)</span><input value={p.deliverWhen} onChange={(e) => set({ deliverWhen: e.target.value })} placeholder="e.g. Every day before 6 am" /></label>
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">GSTIN (optional, typed only)</span><input value={p.gstin} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} placeholder="33ABCDE1234F1Z5" maxLength={15} /></label>
       </div>
       <p className="lbl" style={{ margin: "20px 0 8px" }}>WHAT YOU BUY</p>
@@ -185,6 +196,13 @@ export function ReviewOnboard() {
         <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Add another item" aria-label="Add another item" />
         <button className="btn2" style={{ flex: "none", minHeight: 50 }} disabled={!extra.trim()}><Ic n="plus" s={16} />Add</button>
       </form>
+      <p className="lbl" style={{ margin: "20px 0 8px" }}>WHEN TOLI PICKS A SELLER, WHAT MATTERS MOST (TAP IN ORDER)</p>
+      <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+        {PRIORITIES.map((x) => { const i = p.priorities.indexOf(x); return (
+          <button key={x} type="button" className="chip" aria-pressed={i >= 0} style={i >= 0 ? { background: "var(--ac)", color: "var(--aci)" } : undefined}
+            onClick={() => set({ priorities: i >= 0 ? p.priorities.filter((y) => y !== x) : [...p.priorities, x] })}>{i >= 0 ? `${i + 1}. ` : ""}{x}</button>); })}
+      </div>
+      <p className="mt" style={{ fontSize: 12.5, margin: "8px 0 0" }}>Toli also always checks: your price limit, the grade you asked for, that the seller can reach your drop point in your time window, their verified deliveries, and no advance.</p>
       <p className="lbl" style={{ margin: "20px 0 8px" }}>YOUR RULES FOR TOLI</p>
       {caps.length === 0 && <p className="mt" style={{ fontSize: 13, margin: "0 0 8px" }}>No price limits yet. Toli will ask before any deal until you set one.</p>}
       {caps.map(([item, c]) => (

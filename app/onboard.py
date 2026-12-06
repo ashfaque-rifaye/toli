@@ -32,7 +32,11 @@ class Heard(BaseModel):
     looking: str = Field("", description="What they want from Toli, in one short sentence")
     buys: list[str] = Field(default_factory=list, description="Items they buy often, short names")
     volume: str = Field("", description="How much and how often, e.g. '150 kg onion a week'")
+    deliver_to: str = Field("", description="Exact drop point for deliveries: address or landmark, and which gate or entrance")
+    deliver_when: str = Field("", description="Days and time the goods must arrive, e.g. 'daily before 6 am', 'Mon and Thu, 2-4 pm'")
     caps: list[Cap] = Field(default_factory=list)
+    priorities: list[str] = Field(default_factory=list, description="What matters most when Toli picks a seller, most important first: "
+                                  "'Lowest price', 'Quality and grade', 'On-time delivery', 'Trusted seller', 'Pay after delivery'")
     approve_above: float = Field(0, description="Orders above this rupee value need their yes; 0 if not said")
     langs: list[str] = Field(default_factory=list, description="Languages they speak in, e.g. Tamil, English, Hindi")
 
@@ -40,7 +44,7 @@ class Heard(BaseModel):
 class TurnOut(BaseModel):
     reply: str = Field(description="Toli's next line: warm, casual, at most two short sentences, one question")
     heard: Heard
-    done: bool = Field(description="True once name, role, business, area, at least one item and the price limits are known")
+    done: bool = Field(description="True once name, role, business, area, items, delivery place and time, price limits, priorities and the ask-me-above amount are known")
 
 
 class Msg(BaseModel):
@@ -58,8 +62,11 @@ SYSTEM = """You are Toli, a friendly AI buying assistant in Chennai, meeting a n
 Have a relaxed, casual chat (like a helpful shopkeeper friend) and learn, one question at a time, in this order:
 1. their name; 2. who they buy for (a restaurant or mess, a kirana shop, a housing society, a wholesaler, or something else);
 3. the business or society name and its area; 4. what they buy most, and roughly how much and how often;
-5. the most they would pay for their top one or two items (per kg / litre / tin / bag); 6. above what order value they
-want you to ask them first. Their language is detected from how they talk.
+5. WHERE exactly goods should be dropped (address or landmark, which gate, who receives) and WHEN they must arrive
+(days and time window: a mess needs vegetables before cooking starts, a society may want weekend mornings);
+6. the most they would pay for their top one or two items (per kg / litre / tin / bag);
+7. what matters most when you pick a seller for them: lowest price, quality and grade, on-time delivery, a trusted seller;
+8. above what order value they want you to ask them first. Their language is detected from how they talk.
 Rules: say you are an AI in your very first line only. Reply in the buyer's own mix (Tamil, Tanglish, English, Hindi…),
 in at most two short sentences, ending with one question. React to what they said (a short warm acknowledgement,
 a useful fact such as a typical price) before asking the next thing. Never ask for GSTIN, bank details, PAN or
@@ -77,6 +84,17 @@ def norm_role(t: str) -> str:
     return next((r for r, ws in _ROLE_WORDS.items() if any(w in low for w in ws)), t.strip()[:40])
 
 
+_PRIORITY_WORDS = {"Lowest price": ("price", "cheap", "rate"), "Quality and grade": ("quality", "grade", "fresh"),
+                   "On-time delivery": ("time", "late", "early"), "Trusted seller": ("trust", "reliable", "known")}
+
+
+def priorities_in(t: str) -> list[str]:
+    """Priorities in the order the buyer said them."""
+    low = t.lower()
+    hits = [(min(low.find(w) for w in ws if w in low), lbl) for lbl, ws in _PRIORITY_WORDS.items() if any(w in low for w in ws)]
+    return [lbl for _, lbl in sorted(hits)]
+
+
 def _missing(p: dict) -> str | None:
     if not p.get("name"):
         return "name"
@@ -88,8 +106,14 @@ def _missing(p: dict) -> str | None:
         return "area"
     if not p.get("buys"):
         return "buys"
+    if not p.get("deliverTo"):
+        return "deliver_to"
+    if not p.get("deliverWhen"):
+        return "deliver_when"
     if not p.get("caps"):
         return "caps"
+    if not p.get("priorities"):
+        return "priorities"
     if not p.get("approveAbove"):
         return "approve"
     return None
@@ -101,7 +125,10 @@ _ASK = {
     "business": "Lovely. What is the name of your place?",
     "area": "And which area is it in?",
     "buys": "What do you buy most, and roughly how much in a week?",
+    "deliver_to": "Where exactly should the goods be dropped? Tell me the address or a landmark, and which gate.",
+    "deliver_when": "And what time must it reach you, and on which days?",
     "caps": "Good. What is the most you would pay for {item}, per kilo?",
+    "priorities": "When I pick a seller for you, what matters most: lowest price, quality, on-time delivery, or a trusted seller?",
     "approve": "Last one: above what order amount should I ask you before I say yes?",
 }
 
@@ -126,12 +153,19 @@ def _scripted(body: TurnIn) -> TurnOut:
         elif asked == "buys":
             heard.buys = [w.strip().title() for w in re.split(r",| and ", re.sub(r"\d[\d,]*\s*(kg|kilo|litre|l)?", "", t)) if w.strip()][:6]
             heard.volume = t[:80]
+        elif asked == "deliver_to":
+            heard.deliver_to = t[:160]
+        elif asked == "deliver_when":
+            heard.deliver_when = t[:80]
+        elif asked == "priorities":
+            heard.priorities = priorities_in(t) or [t[:40]]
         elif asked == "caps" and num:
             heard.caps = [Cap(item=(p.get("buys") or ["Item"])[0], price=float(num.group().replace(",", "")), unit="kg")]
         elif asked == "approve" and num:
             heard.approve_above = float(num.group().replace(",", ""))
         merged = {**p, **{k: v for k, v in {"name": heard.name, "role": heard.role, "business": heard.business, "area": heard.area,
-                                              "buys": heard.buys, "caps": heard.caps, "approveAbove": heard.approve_above}.items() if v}}
+                                              "buys": heard.buys, "caps": heard.caps, "approveAbove": heard.approve_above,
+                                              "deliverTo": heard.deliver_to, "deliverWhen": heard.deliver_when, "priorities": heard.priorities}.items() if v}}
     else:
         merged = p
     nxt = _missing(merged)
@@ -178,13 +212,14 @@ class SellerHeard(BaseModel):
     prices: list[Cap] = Field(default_factory=list, description="Their usual selling price for main items, if said")
     commission: str = Field("", description="For agents and brokers: how they are paid, e.g. '2% from the seller'")
     delivery: str = Field("", description="Own vehicle, buyer pickup, or needs transport")
+    lead_time: str = Field("", description="How soon after an order they can deliver, and at what hours, e.g. 'next morning, 4-7 am'")
     langs: list[str] = Field(default_factory=list)
 
 
 class SellerTurnOut(BaseModel):
     reply: str = Field(description="Toli's next line: warm, casual, at most two short sentences, one question")
     heard: SellerHeard
-    done: bool = Field(description="True once name, kind, area, what they sell and capacity are known (and, for an intermediary, whom they represent)")
+    done: bool = Field(description="True once name, kind, area, what they sell, capacity and delivery timing are known (and, for an intermediary, whom they represent)")
 
 
 SELLER_SYSTEM = """You are Toli, a friendly AI that brings pooled bulk orders from restaurants, kirana shops and housing
@@ -196,12 +231,13 @@ dealer or retailer, broker, commission agent, sales executive, or something else
 or traders) and how they are paid (commission); otherwise their firm or shop name;
 4. where they are based (area or market) and where they can deliver; 5. what they sell;
 6. how much they can supply and how often, and the smallest order they take; 7. their usual price for the main item
-(optional: if they would rather not say, move on); 8. whether they deliver with their own vehicle.
+(optional: if they would rather not say, move on); 8. whether they deliver with their own vehicle, how soon after an
+order they can deliver and at what hours (buyers such as messes need goods before 6 am; that decides which pools fit).
 Rules: say you are an AI in your very first line only. Reply in the seller's own mix (Tamil, Tanglish, English, Hindi…),
 in at most two short sentences, ending with one question. React to what they said first (a warm word, or a useful fact
 such as how many buyers in their area pool that item). Never ask for GSTIN, FSSAI, bank details, UPI, PAN or passwords:
 those are typed on the next screen. Never invent facts about them. Use the profile so far: do not ask again for what is
-already known. When name, kind, area, what they sell and capacity are known (and whom they represent, for an
+already known. When name, kind, area, what they sell, capacity and delivery timing are known (and whom they represent, for an
 intermediary), set done=true and reply with a one-line summary asking them to check it on screen."""
 
 _KIND_WORDS = {
@@ -227,7 +263,7 @@ def _seller_missing(p: dict) -> str | None:
         return "represents"
     if p.get("kind") not in INTERMEDIARIES and not p.get("business"):
         return "business"
-    for k in ("area", "sells", "capacity"):
+    for k in ("area", "sells", "capacity", "leadTime"):
         if not p.get(k):
             return k
     return None
@@ -241,6 +277,7 @@ _SELL_ASK = {
     "area": "Where are you based, and which areas can you deliver to?",
     "sells": "What do you sell?",
     "capacity": "How much of {item} can you supply in a week, and what is the smallest order you take?",
+    "leadTime": "How soon after an order can you deliver, and at what hours?",
 }
 
 
@@ -264,8 +301,10 @@ def _seller_scripted(messages: list[Msg], profile: dict) -> SellerTurnOut:
             heard.sells = [w.strip().title() for w in re.split(r",| and ", last) if w.strip()][:8]
         elif asked == "capacity":
             heard.capacity = last[:80]
+        elif asked == "leadTime":
+            heard.lead_time = last[:80]
         got = {"name": heard.name, "kind": heard.kind, "represents": heard.represents, "business": heard.business,
-               "area": heard.area, "sells": heard.sells, "capacity": heard.capacity}
+               "area": heard.area, "sells": heard.sells, "capacity": heard.capacity, "leadTime": heard.lead_time}
         p = {**p, **{k: v for k, v in got.items() if v}}
     nxt = _seller_missing(p)
     if nxt is None:

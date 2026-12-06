@@ -187,7 +187,7 @@ def pool_view(p: dict) -> dict:
         **{k: p[k] for k in ("id", "good", "area", "neededBy", "status", "award", "approval", "orderId")},
         "goodName": g.name, "unit": g.unit, "members": pool_members(p), "qty": q, "buyers": p["buyers"],
         "listPrice": g.list_price, "benchmarkPrice": bench, "tierDiscount": tier_discount(g, q),
-        "quotes": list(p["quotes"].values()),
+        "quotes": list(p["quotes"].values()), "delivery": p.get("delivery", {}),
     }
 
 
@@ -244,14 +244,26 @@ def check_inventory(buyer_id: str, good: str = "") -> dict:
     return {"buyer": b.name, "person": b.person, "items": items, "verifiedTrades": b.verified_trades}
 
 
-def find_or_create_pool(buyer_id: str, good: str, qty: float, needed_by: str = "") -> dict:
+def _when(p: dict) -> str:
+    """Date plus the tightest time window and number of drop points, for the seller call."""
+    d = p.get("delivery", {})
+    wins = sorted({v["window"] for v in d.values() if v.get("window")})
+    drops = len(d) or 1
+    return f"{p['neededBy']}{', ' + wins[0] if wins else ''}, {drops} drop point{'s' if drops > 1 else ''}"
+
+
+def find_or_create_pool(buyer_id: str, good: str, qty: float, needed_by: str = "", deliver_to: str = "", deliver_window: str = "") -> dict:
     b, g = _buyer(buyer_id), _good(good)
     qty = float(qty)
     if qty <= 0:
         raise ToolError("Quantity must be more than zero")
+    if needed_by and needed_by < date.today().isoformat():
+        raise ToolError(f"{needed_by} has already passed (today is {date.today().isoformat()}); ask which day they need it")
     s = _load()
     p = next((p for p in s["pools"].values() if p["good"] == g.key and p["status"] in ("open", "negotiating")), None)
     created = p is None
+    if p is not None and (p["neededBy"] < date.today().isoformat() or (needed_by and needed_by < p["neededBy"])):
+        p["neededBy"] = needed_by or (date.today() + timedelta(days=5)).isoformat()  # a stale or later date: the earliest need wins
     if created:
         pid = _id(f"pool-{g.key}")
         p = {"id": pid, "good": g.key, "area": b.area, "others": 0, "othersQty": 0.0,
@@ -262,6 +274,8 @@ def find_or_create_pool(buyer_id: str, good: str, qty: float, needed_by: str = "
     s["undo"].append({"kind": "pool_join", "pool": p["id"], "buyer": b.id, "before": before, "created": created,
                       "label": f"{b.person}'s {qty:g} {g.unit} of {g.name.lower()}"})
     p["buyers"][b.id] = qty
+    # Where and when this buyer wants it: sellers quote for the drop points and time windows, not just the item.
+    p.setdefault("delivery", {})[b.id] = {"to": (deliver_to or f"{b.name}, {b.area}")[:160], "window": (deliver_window or "")[:80]}
     p["quotes"] = {}  # volume changed: old quotes are stale
     p["status"] = "open"
     v = pool_view(p)
@@ -269,7 +283,8 @@ def find_or_create_pool(buyer_id: str, good: str, qty: float, needed_by: str = "
     return {"pool": v, "joined": True, "created": created, "yourQty": qty,
             "aloneYouWouldPay": alone, "poolTargetPrice": v["benchmarkPrice"],
             "message": f"{v['members']} buyers, {v['qty']:g} {g.unit} pooled. Big-buyer price at this volume: {inr(v['benchmarkPrice'])}/{g.unit} "
-                       f"(alone: {inr(alone)})."}
+                       f"(alone: {inr(alone)}). Delivery to {p['delivery'][b.id]['to']}"
+                       f"{', ' + p['delivery'][b.id]['window'] if p['delivery'][b.id]['window'] else ''} by {p['neededBy']}."}
 
 
 def search_sellers(good: str, qty: float = 0, area: str = "") -> dict:
@@ -305,8 +320,8 @@ def call_seller(pool_id: str, seller_id: str) -> dict:
     price = opening_price(x, g, q)
     u = g.unit
     lines = [
-        _toli(f"Hello {x.person}, this is Toli, an AI buying agent, calling for {pool_members(p)} Chennai buyers. We need {q:g} {u} of {g.name.lower()} by {p['neededBy']}, paid by UPI the moment it's delivered and checked. What's your best rate?",
-              f"Vanakkam {x.person}, naan Toli, oru AI buying agent. {pool_members(p)} Chennai buyers-kaaga {q:g} {u} {g.name_ta} venum, {p['neededBy']} kulla. Delivery check aanadhum UPI-la udane payment. Ungal best rate enna?", x),
+        _toli(f"Hello {x.person}, this is Toli, an AI buying agent, calling for {pool_members(p)} Chennai buyers. We need {q:g} {u} of {g.name.lower()} by {_when(p)}, paid by UPI the moment it's delivered and checked. What's your best rate?",
+              f"Vanakkam {x.person}, naan Toli, oru AI buying agent. {pool_members(p)} Chennai buyers-kaaga {q:g} {u} {g.name_ta} venum, {_when(p)} kulla. Delivery check aanadhum UPI-la udane payment. Ungal best rate enna?", x),
         _say(x, f"For {q:g} {u}? I can do {inr(price)} per {u}.", f"{q:g} {u}-a? {u}-kku {inr(price)} pannalaam."),
     ]
     if x.terms != "upi_reserve":
