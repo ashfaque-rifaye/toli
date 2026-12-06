@@ -58,10 +58,16 @@ def _cfg() -> dict[str, str]:
             d = {}
     for k in ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_APP_SECRET",
               "WHATSAPP_TEMPLATE", "WHATSAPP_TEMPLATE_LANG", "WHATSAPP_TEMPLATE_VARS", "WHATSAPP_API_VERSION",
-              "WHATSAPP_PROVIDER", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_FROM"):
+              "WHATSAPP_PROVIDER", "WHATSAPP_ONLY_TO", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_FROM"):
         if os.environ.get(k):
             d[k] = os.environ[k].strip()
     return d
+
+
+def allowlist() -> list[str]:
+    """Demo WhatsApp numbers (WHATSAPP_ONLY_TO, first) plus the call phones; a founder's WhatsApp may be another SIM."""
+    own = [n for n in (phone.normalise(x) for x in _cfg().get("WHATSAPP_ONLY_TO", "").split(",") if x.strip()) if n]
+    return list(dict.fromkeys(own + phone.allowlist()))
 
 
 def _meta_ok(c: dict) -> bool:
@@ -89,7 +95,7 @@ def status() -> dict:
     c = _cfg()
     return {"configured": configured(c), "provider": provider(c), "webhook": bool(c.get("WHATSAPP_VERIFY_TOKEN")),
             "signed": bool(c.get("WHATSAPP_APP_SECRET")), "template": c.get("WHATSAPP_TEMPLATE") or None,
-            "phones": [phone.masked(n) for n in phone.allowlist()]}
+            "phones": [phone.masked(n) for n in allowlist()]}
 
 
 def _now() -> str:
@@ -141,7 +147,7 @@ async def send_text(number: str, text: str) -> str:
     n = phone.normalise(number)
     if not n:
         raise WhatsAppError("Enter an Indian mobile number.", 400)
-    if n not in phone.allowlist():
+    if n not in allowlist():
         raise WhatsAppError("On the live site Toli writes on WhatsApp only to the demo phones.", 403)
     if via == "twilio":
         frm = c.get("TWILIO_WHATSAPP_FROM") or SANDBOX_FROM
@@ -239,7 +245,7 @@ async def handle(m: dict, base: str) -> str:
     from . import voice
 
     n = phone.normalise("+" + str(m.get("from", "")))
-    if not n or n not in phone.allowlist():
+    if not n or n not in allowlist():
         return "ignored: not a demo phone"
     cid = chat_id(n)
     chat = persist.chats().get(cid) or {"id": cid, "phone": phone.masked(n), "createdAt": _now(), "turns": [], "seen": []}

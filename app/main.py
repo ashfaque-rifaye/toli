@@ -568,9 +568,9 @@ class WhatsAppSendBody(BaseModel):
 async def whatsapp_send(body: WhatsAppSendBody) -> dict:
     from . import phone, whatsapp
 
-    nums = phone.allowlist()
+    nums = whatsapp.allowlist()
     if not nums:
-        raise HTTPException(503, "No demo phones set (CALL_ONLY_TO)")
+        raise HTTPException(503, "No demo phones set (WHATSAPP_ONLY_TO / CALL_ONLY_TO)")
     try:
         return {"ok": True, "id": await whatsapp.send_text(nums[body.phone % len(nums)], body.text[:1000])}
     except whatsapp.WhatsAppError as e:

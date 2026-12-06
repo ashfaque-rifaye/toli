@@ -149,3 +149,11 @@ def test_twilio_voice_note_only_from_twilio(monkeypatch):
     import pytest
     with pytest.raises(whatsapp.WhatsAppError):
         asyncio.run(whatsapp._twilio_media("https://evil.example.com/x", "audio/ogg"))
+
+
+def test_whatsapp_only_numbers_are_allowed_first(monkeypatch):
+    sent = setup(monkeypatch)
+    monkeypatch.setenv("WHATSAPP_ONLY_TO", "98400 77777")
+    assert whatsapp.allowlist() == ["+919840077777", "+919840012345"]
+    client.post("/api/whatsapp/webhook", json=hook({"from": "919840077777", "id": "wamid.w1", "type": "text", "text": {"body": "reset"}}))
+    assert sent and sent[-1]["json"]["to"] == "919840077777"
