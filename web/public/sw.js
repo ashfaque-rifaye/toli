@@ -1,7 +1,7 @@
 // Toli service worker: app shell offline, API always from the network.
 // Hashed build files (/assets/*) never change, so they are cache-first. Everything else (art, credits,
 // manifest) is stale-while-revalidate, so a replaced photo or credit line shows up on the next load.
-const CACHE = "toli-shell-v4";
+const CACHE = "toli-shell-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
@@ -24,8 +24,6 @@ const put = (req, res) => {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.pathname.startsWith("/api/") || url.origin !== self.location.origin) return;
-  // Videos stream in byte ranges; let the browser fetch them directly rather than caching partial responses.
-  if (e.request.headers.has("range") || /\.(webm|mp4)$/.test(url.pathname)) return;
   if (e.request.mode === "navigate") {
     e.respondWith(fetch(e.request).catch(() => caches.match("/")));
     return;

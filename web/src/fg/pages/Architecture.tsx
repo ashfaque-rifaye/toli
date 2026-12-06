@@ -20,7 +20,7 @@ export function Architecture() {
   const c = byId[sel];
   const n = a?.components.length ?? 0;
   return (
-    <Screen ghost="Every Part, In One View" photo="/art/hero/street-timelapse.jpg" video="/art/hero/street-timelapse.webm" pos="center 40%" gs={78} nav={AI_NAV} active="grid"
+    <Screen ghost="Every Part, In One View" photo="apartment" pos="center 62%" gs={78} nav={AI_NAV} active="grid"
       tab={<><Field icon="grid" label="Parts" value={a ? String(n) : "…"} caret={false} /><Field icon="globe" label="Google products" value={a ? String(a.google) : "…"} caret={false} /><Field icon="check" label="Live or built" value={a ? String((a.count.live ?? 0) + (a.count.built ?? 0)) : "…"} caret={false} /><Field icon="clock" label="Mocked · planned" value={a ? `${a.count.mocked ?? 0} · ${a.count.planned ?? 0}` : "…"} caret={false} /></>}>
       {err && <p className="card" role="alert">{err}</p>}
       {a && (
@@ -40,7 +40,7 @@ export function Architecture() {
                 </div>
               </div>
             ))}
-            <p className="fgNote" style={{ margin: "14px 0 0" }}>Green: switched on in this copy. Grey: built but not switched on here. Amber: mocked. Outline: planned. G marks a Google product. Sky video: <a className="ac" href="https://commons.wikimedia.org/wiki/File:Timelapse_movie_at_Shakherbazar_kolkata_by_Sumita_Roy_Dutta_20170625.webm" target="_blank" rel="noreferrer">Sumita Roy Dutta, CC BY-SA 3.0</a>.</p>
+            <p className="fgNote" style={{ margin: "14px 0 0" }}>Green: switched on in this copy. Grey: built but not switched on here. Amber: mocked. Outline: planned. G marks a Google product.</p>
           </section>
           <aside className="fgArchSide">
             {c && (
