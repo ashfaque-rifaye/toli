@@ -1,4 +1,4 @@
-"""WhatsApp for Toli (Meta WhatsApp Cloud API): buyers talk to the same desk agent by text or voice note.
+"""WhatsApp for Toli (Meta WhatsApp Cloud API, or the Twilio WhatsApp sandbox): buyers talk to the same desk agent by text or voice note.
 
     buyer's WhatsApp ──webhook──▶ /api/whatsapp/webhook ──▶ voice note? Gemini transcribes it
                                                           ──▶ desk agent (same tools and rules as the app)
@@ -7,6 +7,8 @@
 Credentials come from the toli-whatsapp secret (mounted as TOLI_WHATSAPP JSON) or plain WHATSAPP_* env.
 Without a token WhatsApp is simply off; nothing is simulated. On the live site Toli only answers and writes
 to the demo phones in CALL_ONLY_TO (the same allowlist as calls), so the public demo can't spend credits.
+Twilio (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM) is the second provider: its sandbox needs
+no Meta business setup, only "join <code>" from the phone. WHATSAPP_PROVIDER=meta|twilio picks one when both are set.
 Numbers are never stored: a chat is keyed by a salted hash and shows only the last two digits.
 WhatsApp allows ordinary messages only within 24 hours of the buyer writing; outside that window a send
 falls back to the approved template (WHATSAPP_TEMPLATE) when one is set.
@@ -24,6 +26,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
+import base64
+
 import httpx
 
 from . import phone
@@ -31,6 +35,8 @@ from .desk import persist
 
 log = logging.getLogger(__name__)
 GRAPH = "https://graph.facebook.com"
+TWILIO = "https://api.twilio.com/2010-04-01"
+SANDBOX_FROM = "whatsapp:+14155238886"
 OUTSIDE_WINDOW = {131047, 470}
 MAX_TURNS = 16
 BUYER = os.environ.get("TOLI_WHATSAPP_BUYER", "annapoorna")
@@ -51,20 +57,37 @@ def _cfg() -> dict[str, str]:
         except ValueError:
             d = {}
     for k in ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_APP_SECRET",
-              "WHATSAPP_TEMPLATE", "WHATSAPP_TEMPLATE_LANG", "WHATSAPP_TEMPLATE_VARS", "WHATSAPP_API_VERSION"):
+              "WHATSAPP_TEMPLATE", "WHATSAPP_TEMPLATE_LANG", "WHATSAPP_TEMPLATE_VARS", "WHATSAPP_API_VERSION",
+              "WHATSAPP_PROVIDER", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_WHATSAPP_FROM"):
         if os.environ.get(k):
             d[k] = os.environ[k].strip()
     return d
 
 
-def configured(c: dict | None = None) -> bool:
-    c = c if c is not None else _cfg()
+def _meta_ok(c: dict) -> bool:
     return bool(c.get("WHATSAPP_TOKEN") and c.get("WHATSAPP_PHONE_NUMBER_ID"))
+
+
+def _twilio_ok(c: dict) -> bool:
+    return bool(c.get("TWILIO_ACCOUNT_SID") and c.get("TWILIO_AUTH_TOKEN"))
+
+
+def provider(c: dict | None = None) -> str | None:
+    c = c if c is not None else _cfg()
+    ok = {"meta": _meta_ok(c), "twilio": _twilio_ok(c)}
+    want = c.get("WHATSAPP_PROVIDER", "").lower()
+    if ok.get(want):
+        return want
+    return next((p for p in ("meta", "twilio") if ok[p]), None)
+
+
+def configured(c: dict | None = None) -> bool:
+    return provider(c) is not None
 
 
 def status() -> dict:
     c = _cfg()
-    return {"configured": configured(c), "webhook": bool(c.get("WHATSAPP_VERIFY_TOKEN")),
+    return {"configured": configured(c), "provider": provider(c), "webhook": bool(c.get("WHATSAPP_VERIFY_TOKEN")),
             "signed": bool(c.get("WHATSAPP_APP_SECRET")), "template": c.get("WHATSAPP_TEMPLATE") or None,
             "phones": [phone.masked(n) for n in phone.allowlist()]}
 
@@ -92,16 +115,39 @@ async def _graph(path: str, method: str = "GET", **kw: Any) -> dict:
     return d
 
 
-async def send_text(number: str, text: str) -> str:
-    """Send `text` to an allowlisted number. Returns Meta's message id."""
+def _twilio_auth(c: dict) -> tuple[str, str]:
+    return c["TWILIO_ACCOUNT_SID"], c["TWILIO_AUTH_TOKEN"]
+
+
+async def _twilio(form: dict) -> dict:
     c = _cfg()
-    if not configured(c):
-        raise WhatsAppError("WhatsApp is off: WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are not set.", 503)
+    async with httpx.AsyncClient(timeout=20) as h:
+        r = await h.post(f"{TWILIO}/Accounts/{c['TWILIO_ACCOUNT_SID']}/Messages.json", data=form, auth=_twilio_auth(c))
+    try:
+        d = r.json()
+    except ValueError:
+        d = {}
+    if r.status_code >= 400:
+        raise WhatsAppError(d.get("message") or f"Twilio {r.status_code}", 502 if r.status_code >= 500 else 400, d.get("code"))
+    return d
+
+
+async def send_text(number: str, text: str) -> str:
+    """Send `text` to an allowlisted number. Returns the provider's message id."""
+    c = _cfg()
+    via = provider(c)
+    if not via:
+        raise WhatsAppError("WhatsApp is off: set WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID, or TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN.", 503)
     n = phone.normalise(number)
     if not n:
         raise WhatsAppError("Enter an Indian mobile number.", 400)
     if n not in phone.allowlist():
         raise WhatsAppError("On the live site Toli writes on WhatsApp only to the demo phones.", 403)
+    if via == "twilio":
+        frm = c.get("TWILIO_WHATSAPP_FROM") or SANDBOX_FROM
+        frm = frm if frm.startswith("whatsapp:") else "whatsapp:" + frm
+        d = await _twilio({"From": frm, "To": "whatsapp:" + n, "Body": text[:1600]})  # Twilio's body limit
+        return d.get("sid", "")
     to = n.lstrip("+")
     body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
             "type": "text", "text": {"body": text[:4096], "preview_url": False}}
@@ -148,6 +194,41 @@ async def _download(media_id: str) -> tuple[bytes, str]:
     return r.content, (meta.get("mime_type") or "audio/ogg").split(";")[0]
 
 
+def twilio_signature_ok(url: str, form: dict[str, str], header: str | None) -> bool:
+    """Twilio signs url + every POST field (sorted, key then value) with HMAC-SHA1 of the auth token."""
+    token = _cfg().get("TWILIO_AUTH_TOKEN", "")
+    if not token or not header:
+        return False
+    data = url + "".join(k + form[k] for k in sorted(form))
+    want = base64.b64encode(hmac.new(token.encode(), data.encode(), hashlib.sha1).digest()).decode()
+    return hmac.compare_digest(want, header)
+
+
+def twilio_message(form: dict[str, str]) -> dict | None:
+    """Turn Twilio's form post into the same shape as a Meta message, so handle() serves both."""
+    frm = form.get("From", "")
+    if not frm.startswith("whatsapp:"):
+        return None
+    m: dict[str, Any] = {"from": frm.removeprefix("whatsapp:").lstrip("+"), "id": form.get("MessageSid", ""), "via": "twilio"}
+    mime = form.get("MediaContentType0", "")
+    if form.get("NumMedia", "0") != "0" and mime.startswith("audio/") and form.get("MediaUrl0"):
+        m.update(type="audio", audio={"url": form["MediaUrl0"], "mime": mime})
+    elif form.get("ButtonText"):
+        m.update(type="button", button={"text": form["ButtonText"]})
+    else:
+        m.update(type="text", text={"body": form.get("Body", "")})
+    return m
+
+
+async def _twilio_media(url: str, mime: str) -> tuple[bytes, str]:
+    if httpx.URL(url).host != "api.twilio.com":
+        raise WhatsAppError("Media is not on a Twilio address")  # the auth token only ever goes to Twilio
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as h:
+        r = await h.get(url, auth=_twilio_auth(_cfg()))
+    r.raise_for_status()
+    return r.content, mime.split(";")[0]
+
+
 def messages_in(body: dict) -> list[dict]:
     return [m for e in body.get("entry") or [] for ch in e.get("changes") or [] for m in (ch.get("value") or {}).get("messages") or []]
 
@@ -175,6 +256,9 @@ async def handle(m: dict, base: str) -> str:
         said = (it.get("button_reply") or it.get("list_reply") or {}).get("title", "")
     elif kind == "button":
         said = (m.get("button") or {}).get("text", "")
+    elif kind == "audio" and (m.get("audio") or {}).get("url") and m.get("via") == "twilio":
+        audio, mime = await _twilio_media(m["audio"]["url"], m["audio"]["mime"])
+        said = (await voice.transcribe(audio, mime)).transcript
     elif kind == "audio" and (m.get("audio") or {}).get("id"):
         audio, mime = await _download(m["audio"]["id"])
         said = (await voice.transcribe(audio, mime)).transcript

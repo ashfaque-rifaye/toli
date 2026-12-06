@@ -87,3 +87,65 @@ def test_send_only_to_demo_phones(monkeypatch):
     assert client.post("/api/whatsapp/send", json={"text": "hello"}).json()["ok"]
     monkeypatch.setenv("CALL_ONLY_TO", "")
     assert client.post("/api/whatsapp/send", json={"text": "hello"}).status_code == 503
+
+
+# ---- Twilio WhatsApp (sandbox) ------------------------------------------------------------------------------
+import base64  # noqa: E402
+
+TW = {"TWILIO_ACCOUNT_SID": "ACtest", "TWILIO_AUTH_TOKEN": "tw-secret", "CALL_ONLY_TO": "98400 12345"}
+TW_URL = "http://testserver/api/whatsapp/twilio"
+
+
+def tw_setup(monkeypatch):
+    for k in ("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "TOLI_WHATSAPP", "TOLI_TELEPHONY", "TOLI_PUBLIC_URL",
+              "K_SERVICE", "WHATSAPP_PROVIDER", "TWILIO_WHATSAPP_FROM"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in TW.items():
+        monkeypatch.setenv(k, v)
+    persist._chats = persist._MemCalls()
+    sent: list[dict] = []
+
+    async def fake_twilio(form):
+        sent.append(form)
+        return {"sid": f"SM{len(sent)}"}
+
+    monkeypatch.setattr(whatsapp, "_twilio", fake_twilio)
+    return sent
+
+
+def tw_post(form: dict, token: str = "tw-secret"):
+    data = TW_URL + "".join(k + form[k] for k in sorted(form))
+    sig = base64.b64encode(hmac.new(token.encode(), data.encode(), hashlib.sha1).digest()).decode()
+    return client.post("/api/whatsapp/twilio", data=form, headers={"x-twilio-signature": sig})
+
+
+def test_twilio_text_reply_goes_out_via_twilio(monkeypatch):
+    sent = tw_setup(monkeypatch)
+    assert whatsapp.status()["provider"] == "twilio"
+    form = {"From": "whatsapp:+919840012345", "To": "whatsapp:+14155238886", "Body": "reset", "MessageSid": "SMin1", "NumMedia": "0"}
+    r = tw_post(form)
+    assert r.status_code == 200 and "<Response>" in r.text
+    assert len(sent) == 1 and sent[0]["To"] == "whatsapp:+919840012345" and sent[0]["From"] == "whatsapp:+14155238886"
+    assert "Fresh start" in sent[0]["Body"]
+    tw_post(form)  # Twilio retry of the same message: answered once
+    assert len(sent) == 1
+
+
+def test_twilio_bad_signature_and_unknown_number(monkeypatch):
+    sent = tw_setup(monkeypatch)
+    form = {"From": "whatsapp:+919840012345", "Body": "hi", "MessageSid": "SMx"}
+    assert tw_post(form, token="wrong").status_code == 401
+    assert tw_post({"From": "whatsapp:+919999999999", "Body": "hi", "MessageSid": "SMy"}).status_code == 200
+    assert sent == []
+
+
+def test_twilio_voice_note_only_from_twilio(monkeypatch):
+    tw_setup(monkeypatch)
+    m = whatsapp.twilio_message({"From": "whatsapp:+919840012345", "MessageSid": "SMv", "NumMedia": "1",
+                                 "MediaUrl0": "https://api.twilio.com/2010-04-01/Accounts/ACtest/Messages/SMv/Media/ME1",
+                                 "MediaContentType0": "audio/ogg"})
+    assert m["type"] == "audio" and m["via"] == "twilio"
+    import asyncio
+    import pytest
+    with pytest.raises(whatsapp.WhatsAppError):
+        asyncio.run(whatsapp._twilio_media("https://evil.example.com/x", "audio/ogg"))

@@ -538,6 +538,25 @@ async def whatsapp_webhook(request: Request) -> Response:
     return Response(status_code=200)
 
 
+@app.post("/api/whatsapp/twilio")
+async def whatsapp_twilio(request: Request) -> Response:
+    """Twilio WhatsApp (sandbox or own sender): signed form posts. The reply goes out through Twilio's REST API,
+    so the webhook answers with empty TwiML."""
+    from . import whatsapp
+
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    url = _base(request) + request.url.path
+    if not whatsapp.twilio_signature_ok(url, form, request.headers.get("x-twilio-signature")):
+        return Response(status_code=401)
+    m = whatsapp.twilio_message(form)
+    if m:
+        try:
+            log.info("whatsapp(twilio): %s", await whatsapp.handle(m, _base(request)))
+        except Exception as e:  # noqa: BLE001
+            log.warning("whatsapp(twilio) message failed: %s", e)
+    return Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', media_type="text/xml")
+
+
 class WhatsAppSendBody(BaseModel):
     text: str
     phone: int = 0
