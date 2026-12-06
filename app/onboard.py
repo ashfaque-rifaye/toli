@@ -155,7 +155,7 @@ def _missing(p: dict) -> str | None:
     # who they buy for is optional: anyone can buy for themselves; only a business also gives its name
     if not p.get("business") and _BIZ_ROLE.search(str(p.get("role", ""))):
         return "business"  # only a business or society has a name to give; a family buying a car does not
-    if not p.get("area"):
+    if not p.get("area") and not p.get("deliverTo"):  # a delivery address already tells us the area
         return "area"
     if not p.get("buys"):
         return "buys"

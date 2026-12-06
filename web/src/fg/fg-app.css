@@ -855,3 +855,31 @@ html:has(.fg) { scroll-behavior: smooth; }
 .fgSplash video{width:min(60vw,106vh)}
 .fgSplashTag{bottom:calc(50% - min(16.8vw,9.3vh) - 52px);font-size:clamp(16px,1.8vw,24px)}
 .fgSplash.still{background-size:60% auto}
+
+/* location status: green dot when found, red when not (no words) */
+.fg .fgLocDot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 6px; vertical-align: 1px; background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .2); }
+.fg .fgLocDot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .22); }
+.fg .fgLocDot.busy { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, .22); animation: fgBlink 1.4s ease-in-out infinite; }
+
+/* Toli speaks up on the dashboard (bottom left, so it never covers the tour card on the right) */
+.fg .fgNudge { position: fixed; left: 24px; bottom: 24px; z-index: 70; max-width: 380px; display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: 26px;
+  background: rgba(252, 251, 255, .9); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); border: 1px solid var(--glb);
+  box-shadow: 0 22px 50px -22px rgba(20, 14, 70, .55); animation: fgNudgeIn .45s cubic-bezier(.2, .8, .2, 1); color: var(--ink); }
+.fg[data-theme="dark"] .fgNudge { background: rgba(24, 21, 38, .9); }
+.fg .fgNudge p { margin: 4px 0 12px; font-size: 14px; line-height: 1.45; }
+.fg .fgNudge .btn { min-height: 40px; padding: 0 16px; font-size: 14px; }
+@keyframes fgNudgeIn { from { opacity: 0; transform: translateY(16px); } }
+@media (max-width: 900px) { .fg .fgNudge { left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); max-width: none; } }
+
+/* Back + breadcrumb on every inner page */
+.fg .fgCrumbs { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 14px; position: relative; z-index: 3; }
+.fg .fgCrumbs .fgBackBtn { margin: 0; }
+.fg .fgCrumbs ol { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 0; padding: 8px 16px; list-style: none; border-radius: 999px; font-size: 14px; font-weight: 600;
+  background: color-mix(in srgb, var(--s) 70%, transparent); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); border: 1px solid var(--glb); }
+.fg .fgCrumbs li { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); }
+.fg .fgCrumbs li + li::before { content: "›"; opacity: .5; margin: 0 4px; }
+.fg .fgCrumbs a { color: var(--ac); text-decoration: none; }
+.fg .fgCrumbs a:hover { text-decoration: underline; }
+.fg .fgCrumbs [aria-current] { opacity: .85; }
+
+@media (min-width: 901px) { .fg .fgNudge { left: 124px; } } /* clear of the side rail */

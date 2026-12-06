@@ -44,6 +44,15 @@ function merge(p: Profile, h: OnboardHeard): Partial<Profile> {
 const PRIORITIES = ["Lowest price", "Quality and grade", "On-time delivery", "Trusted seller", "Pay after delivery"];
 const voiceLang = (t: string) => (/[஀-௿]/.test(t) ? "ta-IN" : /[ऀ-ॿ]/.test(t) ? "hi-IN" : "en-IN");
 
+/** The need Toli starts with, in the buyer's own terms from onboarding. */
+function firstNeed(p: Profile): string {
+  const item = p.buys[0] || p.looking;
+  if (!item) return "";
+  const cap = Object.entries(p.caps)[0]?.[1];
+  return [`I need ${item}`, p.looking && p.looking !== item && `(${p.looking})`, p.deliverWhen && `by ${p.deliverWhen}`,
+    cap && `up to Rs ${cap.price} per ${cap.unit}`, p.deliverTo && `delivered to ${p.deliverTo}`].filter(Boolean).join(", ") + ".";
+}
+
 export function TalkOnboard() {
   const nav = useFlowNav();
   const [prof, save] = useProfile();
@@ -121,7 +130,11 @@ export function TalkOnboard() {
     <Auth photo={photo} ghost={<>Let’s Get<br />To Know You</>} sub="No forms. Just talk to Toli like you would to a supplier. It fills your details as you speak." step={2} steps={STEPS} back="/start/code" quote={QUOTES[roleKey]}>
       <div className="row sb" style={{ alignItems: "flex-end", marginBottom: 14 }}>
         <h2 className="h" style={{ fontSize: 30, lineHeight: 1.05, letterSpacing: "-.03em", margin: 0 }}>Talk to Toli</h2>
-        <AiTag>Gemini listens</AiTag>
+        <span className="row" style={{ gap: 10 }}>
+          <button type="button" className="fgGuideGhost" style={{ fontSize: 13, fontWeight: 700, background: "none", border: 0, cursor: "pointer", color: "var(--ac)", textDecoration: "underline" }}
+            onClick={() => { stop.current?.(); stopSpeaking(); nav("/app"); }}>Skip, show me pools</button>
+          <AiTag>Gemini listens</AiTag>
+        </span>
       </div>
       <div className="fgThread fgTalkThread" ref={thread} aria-live="polite">
         {lines.map((l, i) => <div key={i} className={`fgMsg${l.role === "user" ? " me" : ""}`}><p>{l.text}</p></div>)}
@@ -223,7 +236,7 @@ export function ReviewOnboard() {
       </div>
       <div className="fgCapRow" style={{ marginTop: 8 }}><span style={{ flex: 1, fontWeight: 700 }}>Advance to a seller</span><b className="ac mono">₹0, always</b></div>
       {!ok && <p className="mt" role="status" style={{ fontSize: 14, margin: "18px 0 0" }}>Still needed: {missing.join(", ")}.</p>}
-      <button className="btn" style={{ width: "100%", marginTop: 22 }} disabled={!ok} onClick={() => { save(p); nav("/app"); }}>Looks right, start buying <Ic n="arrow" s={17} /></button>
+      <button className="btn" style={{ width: "100%", marginTop: 22 }} disabled={!ok} onClick={() => { save(p); nav(firstNeed(p) ? "/app/need" : "/app", { state: { say: firstNeed(p) } }); }}>Looks right, find my pool <Ic n="arrow" s={17} /></button>
       <button type="button" className="btn2" style={{ width: "100%", marginTop: 10 }} onClick={() => { save(p); nav("/start/talk"); }}>Talk to Toli again</button>
     </Auth>
   );

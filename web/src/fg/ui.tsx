@@ -350,6 +350,32 @@ export function BackBtn({ to }: { to?: string }) {
   );
 }
 
+// Where am I: page names for the breadcrumb trail (Home › Pools › Offers).
+const CRUMB: Record<string, string> = {
+  app: "Home", need: "Talk to Toli", match: "Your pool", pools: "Pools", pool: "Pool", call: "Toli's calls", calls: "Calls", offers: "Offers",
+  approve: "Approve", pay: "Pay", track: "Track", proof: "Proof", paid: "Paid", insights: "Savings",
+  seller: "Seller home", request: "Request", dispatch: "Dispatch", payouts: "Payouts",
+  ai: "AI desk", team: "Agent team", agent: "Agent", prices: "Prices", rules: "Rules", ops: "Ops", audit: "Audit", architecture: "Architecture",
+};
+/** Back button plus a breadcrumb trail, on every inner page. */
+export function Crumbs() {
+  const { pathname } = useLocation();
+  const parts = pathname.split("/").filter(Boolean);
+  const trail = parts.map((p, i) => ({ to: "/" + parts.slice(0, i + 1).join("/"), label: CRUMB[p] ?? p.replace(/-/g, " ") }));
+  const root = parts[0] === "seller" ? null : parts[0] === "app" ? null : { to: parts[0] === "ai" || parts[0] === "ops" ? "/ai/team" : "/app", label: parts[0] === "ai" || parts[0] === "ops" ? "AI desk" : "Home" };
+  const all = root && !trail.some((t) => t.to === root.to) ? [root, ...trail] : trail;
+  return (
+    <nav className="fgCrumbs" aria-label="Breadcrumb">
+      <BackBtn />
+      <ol>
+        {all.map((c, i) => (
+          <li key={c.to}>{i < all.length - 1 ? <Link to={c.to}>{c.label}</Link> : <span aria-current="page">{c.label}</span>}</li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
 export function BottomNav() {
   const loc = useLocation();
   const sess = useSession();
@@ -393,7 +419,7 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
   if (nav === BUYER_NAV && pool && MARKET.has(photo)) { photo = pool[[...String(ghost)].reduce((a, c) => a + c.charCodeAt(0), 0) % pool.length]; pos = "center 55%"; }
   const ai = nav === AI_NAV;
   const { pathname } = useLocation();
-  const showBack = !nav.some(([, , to]) => to === pathname) && !["/app", "/seller", "/ai", "/ops"].includes(pathname);
+  const showBack = !["/app", "/seller"].includes(pathname); // every page but the two app homes gets Back and a breadcrumb
   return (
     <Page photo={photo}>
       <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px`, ["--railMin" as any]: `${railTop(nav.length) + RAIL_H}px` }}>
@@ -412,7 +438,7 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
         <Dock items={nav} active={active} who={who} />
         <Inbox />
         <h1 className="ghost fgGhost">{ghost}</h1>
-        <div className="pad fgContent">{showBack && <BackBtn />}{children}</div>
+        <div className="pad fgContent">{showBack && <Crumbs />}{children}</div>
       </main>
       <BottomNav />
     </Page>

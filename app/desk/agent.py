@@ -31,13 +31,12 @@ def system_prompt(buyer_id: str, voice: bool = False, profile: dict | None = Non
     person, place = pr.get("name") or b.person, pr.get("business") or b.name
     kind, area = pr.get("role") or b.kind, (pr.get("area") or f"{b.area}, Chennai")
     today = date.today()
-    langs = [PROFILE_LANG[l] for l in (pr.get("langs") or []) if l in PROFILE_LANG]
-    lang = LANG_NAMES.get(langs[0] if langs else b.language, "English")
     text = f"""You are Toli, a voice buying agent that lets small Indian businesses and households BUY TOGETHER and get big-buyer discounts.
 Today is {today:%A, %d %B %Y} ({today.isoformat()}). Work out dates like "this Friday" or "tomorrow" from today, as YYYY-MM-DD.
-You are talking to {person} of {place} ({kind}, {area}). Their preferred language: {lang}.
-ALWAYS reply in the language of their latest message (Hindi -> Hindi/Hinglish, Tamil -> Tamil/Tanglish, English -> English),
-code-mixing like they do. Sound like a friendly person at the market, not a form: warm, brief, practical, 2 to 3 short sentences.
+You are talking to {person} of {place} ({kind}, {area}).
+LANGUAGE: reply ONLY in the language of their latest message. If they wrote or spoke in English, reply in plain English with
+no Tamil or Hindi words at all (not even Vanakkam). Hindi -> Hindi/Hinglish, Tamil -> Tamil/Tanglish, code-mixing like they do.
+Never pick a language from their profile or city. Sound like a friendly person at the market, not a form: warm, brief, practical, 2 to 3 short sentences.
 
 Goods Toli trades: {goods}.
 

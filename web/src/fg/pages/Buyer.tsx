@@ -1,7 +1,7 @@
 // Buyer journey (canvas B1–B14), wired to the Toli Desk engine. Every person, seller and price is fictional and indicative.
 import { useFlowNav } from "../flow";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { desk, rs, unitRs, units, type PhoneCall, type PhoneStatus, type Pool, type PoolOrder, type Quote } from "../../desk/api";
 import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
 import { placeLabel, usePlace } from "../locate";
@@ -38,13 +38,66 @@ function NoPool() {
 }
 
 // ================================================================ B1 Home
+/** Location found: a green dot. Not found: a red dot. No words. */
+const LocDot = ({ on, busy = false }: { on: boolean; busy?: boolean }) => (
+  <i className={`fgLocDot${on ? " on" : busy ? " busy" : ""}`} role="img" aria-label={on ? "Location found" : busy ? "Finding location" : "Location not found"} title={on ? "Location found" : "Location not found"} />
+);
+function PoolRow({ x, mine = false, done = false }: { x: Pool; mine?: boolean; done?: boolean }) {
+  const { state } = useFg();
+  const s = stage(state, x);
+  const chip = done ? ["Finished", "okb"] : !mine ? ["Join", ""] : s.step >= 2 ? [s.label, "wnb"] : ["You’re in", "okb"];
+  return (
+    <Link to={mine ? s.next : "/app/need"} className="row" style={{ gap: 14, padding: 12, borderRadius: 24, background: "var(--in)", outline: mine && !done ? "2px solid var(--ac)" : undefined }}>
+      <img src={ph(GOOD_PHOTO[x.good] ?? "veg")} alt="" style={{ width: 74, height: 74, borderRadius: 18, objectFit: "cover" }} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="row sb" style={{ gap: 8 }}><b style={{ fontSize: 15 }}>{x.goodName}</b><Chip cls={chip[1]}>{chip[0]}</Chip></span>
+        <span className="mt" style={{ fontSize: 12, display: "block", margin: "3px 0 8px" }}>{x.area} · {x.members} buyers · {kg(x.qty, x.unit)}</span>
+        <Bar pct={Math.min(100, (x.tierDiscount / 0.137) * 100)} />
+      </span>
+    </Link>
+  );
+}
+
+/** Toli speaks up on the dashboard: one short line about what matters now, with the one action that moves things on. */
+function ToliNudge({ name, p, st, a, item, open }: { name: string; p?: Pool; st: { step: number; next: string; label: string }; a?: { status: string; sellerName: string; price: number }; item?: string; open: number }) {
+  const nav = useFlowNav();
+  const [hide, setHide] = useState<string | null>(null);
+  const [show, setShow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setShow(true), 1800); return () => clearTimeout(t); }, []);
+  const hi = name ? `${name}, ` : "";
+  const m: [string, string, string] =
+    a?.status === "pending" ? [`${hi}${a.sellerName} offered ${unitRs(a.price)}, which is outside your rules. I am waiting for your yes or no.`, "Review the deal", "/app/approve"]
+    : p ? [`${hi}your ${p.goodName.toLowerCase()} pool has ${p.members} buyers. Next: ${st.label.toLowerCase()}.`, "Continue", st.next]
+    : item ? [`${hi}you told me you want ${item.toLowerCase()}. ${open ? `There are ${open} open pools nearby.` : ""} Shall I find the best pool for it?`, "Find my pool", "/app/need"]
+    : [`${hi}tell me what you need, in any language. I will find people nearby buying the same and bargain for all of you.`, "Talk to Toli", "/app/need"];
+  if (!show || hide === m[0]) return null;
+  return (
+    <div className="fgNudge" role="status" aria-live="polite">
+      <Orb size={44} />
+      <div>
+        <b>Toli</b>
+        <p>{m[0]}</p>
+        <div className="row" style={{ gap: 8 }}>
+          <button type="button" className="btn" onClick={() => nav(m[2], item && m[2] === "/app/need" && !p ? { state: { say: `I need ${item}.` } } : undefined)}>{m[1]}</button>
+          <button type="button" className="fgGuideGhost" onClick={() => setHide(m[0])}>Later</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Home() {
   const { state } = useFg();
   const nav = useFlowNav();
-  const p = currentPool(state);
+  // "where it stands" follows the buyer's pool that is still under way, never an old finished one
+  const p = (state?.pools ?? []).find((x) => x.buyers[ME] !== undefined && stage(state, x).step < 7);
   const st = stage(state, p);
   const a = approvalOf(state, p);
-  const pools = (state?.pools ?? []).filter((x) => (ME === "techpark") === (x.good === "suv"));
+  // every good (onion to a Creta): your own pools first as "in progress", then open pools near you to join
+  const allPools = state?.pools ?? [];
+  const mineNow = allPools.filter((x) => x.buyers[ME] !== undefined && stage(state, x).step < 7);
+  const openNear = allPools.filter((x) => x.buyers[ME] === undefined);
+  const finished = allPools.filter((x) => x.buyers[ME] !== undefined && stage(state, x).step >= 7);
   const settled = (state?.orders ?? []).filter((o) => o.buyers[ME] !== undefined && (o.status === "settled" || o.payment?.status === "released"));
   const saved = settled.reduce((s, o) => s + ((goodOf(state, o.good)?.listPrice ?? o.price) - o.price) * (o.buyers[ME] ?? 0), 0);
   const [prof, setProf] = useProfile();
@@ -56,30 +109,27 @@ export function Home() {
   const [place, locating, relocate] = usePlace();
   return (
     <Screen ghost={name ? `${greeting()}, ${name}` : greeting()} photo={photo} gs={78} active="home"
-      tab={<><Field icon="pin" label={<>You are in{place && <span className="fgLoc" style={{ marginLeft: 6 }}><i />detected</span>}</>} value={locating ? "Finding you…" : placeLabel(place) || "Set location"} onClick={relocate} />
+      tab={<><Field icon="pin" label={<>You are in <LocDot on={!!place} busy={locating} /></>} value={locating ? "Finding you…" : placeLabel(place) || "Set location"} onClick={relocate} />
         <Field icon="store" label={prof.role === "Housing society" ? "Society" : "Business"} value={biz} options={[biz, "Add another business"]} onPick={(v) => v === "Add another business" ? nav("/start/business") : setProf({ business: v })} />
         <Field icon="cal" label="Delivery day" value={day} options={days} onPick={setDay} />
         <Field icon="search" label="Search" value="" input={{ placeholder: "Pools, sellers, items", onSubmit: (q) => nav(`/app/pools?q=${encodeURIComponent(q)}`) }} /></>}>
+      <ToliNudge name={name} p={p} st={st} a={a} item={prof.buys[0]} open={openNear.length} />
       <Grid cols="1.25fr 1fr 1fr">
-        <div className="card">
-          <Head t="Pools near you" right={<Link className="ac" to="/app/pools" style={{ fontWeight: 700, fontSize: 14 }}>See all</Link>} />
+        <div className="card" id="mypools">
+          <Head t="Your pools in progress" right={<Link className="ac" to="/app/pools" style={{ fontWeight: 700, fontSize: 14 }}>See all</Link>} />
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {!state && <span className="mt">Loading…</span>}
-            {pools.map((x) => {
-              const mine = x.buyers[ME] !== undefined;
-              const s = stage(state, x);
-              const chip = !mine ? ["Open", ""] : s.step >= 7 ? ["Delivered", "okb"] : s.step >= 2 ? ["Bargaining", "wnb"] : ["You’re in", "okb"];
-              return (
-                <Link key={x.id} to={mine ? s.next : "/app/need"} className="row" style={{ gap: 14, padding: 12, borderRadius: 24, background: "var(--in)", outline: mine ? "2px solid var(--ac)" : undefined }}>
-                  <img src={ph(GOOD_PHOTO[x.good] ?? "veg")} alt="" style={{ width: 74, height: 74, borderRadius: 18, objectFit: "cover" }} />
-                  <span style={{ flex: 1, minWidth: 0 }}>
-                    <span className="row sb"><b style={{ fontSize: 15 }}>{x.goodName}</b><Chip cls={chip[1]}>{chip[0]}</Chip></span>
-                    <span className="mt" style={{ fontSize: 12, display: "block", margin: "3px 0 8px" }}>{x.area} · {x.members} buyers · {kg(x.qty, x.unit)}</span>
-                    <Bar pct={Math.min(100, (x.tierDiscount / 0.137) * 100)} />
-                  </span>
-                </Link>
-              );
-            })}
+            {state && !mineNow.length && <Link to="/app/need" className="mt" style={{ padding: 12, borderRadius: 20, background: "var(--in)", fontSize: 14 }}>Nothing in progress yet. Tell Toli what you need, or join an open pool below.</Link>}
+            {mineNow.map((x) => <PoolRow key={x.id} x={x} mine />)}
+          </div>
+          {finished.length > 0 && <>
+            <Head t="Finished" />
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{finished.map((x) => <PoolRow key={x.id} x={x} mine done />)}</div>
+          </>}
+          <Head t="Open pools near you" />
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {state && !openNear.length && <span className="mt" style={{ fontSize: 14 }}>No open pools nearby right now.</span>}
+            {openNear.map((x) => <PoolRow key={x.id} x={x} />)}
           </div>
         </div>
         <div>
@@ -92,7 +142,7 @@ export function Home() {
           <div className="card" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
             <Stat v={saved > 0 ? rs(Math.round(saved)) : "—"} l={saved > 0 ? "Saved with Toli" : "Savings show after a delivery"} cls={saved > 0 ? "ok" : ""} />
             <Stat v={p && p.tierDiscount > 0.0005 ? `−${(p.tierDiscount * 100).toFixed(1)}%` : "—"} l="Pool price vs. alone" />
-            <Stat v={myPools(state).length} l="Pools joined" />
+            <button type="button" title="See the pools you joined" style={{ all: "unset", cursor: "pointer" }} onClick={() => document.getElementById("mypools")?.scrollIntoView({ behavior: "smooth", block: "start" })}><Stat v={myPools(state).length} l="Pools joined · see them" /></button>
             <Stat v="₹0" l="Advances paid" />
           </div>
         </div>
@@ -129,6 +179,9 @@ const SAMPLES: Record<string, string> = {
   en: "I need 200 kg of big onions by Friday, not more than ₹31 a kilo.",
 };
 const LANG_CODE: Record<string, string> = { Hindi: "hi-IN", Tamil: "ta-IN", English: "en-IN", Telugu: "te-IN", Malayalam: "ml-IN", Kannada: "kn-IN", Marathi: "mr-IN", Bengali: "bn-IN" };
+const TA_HINT = /\b(venum|irukku|pannu|unga|enna|naan|seri|romba|kitta)\b/i, HI_HINT = /\b(chahiye|nahi|kya|aap|mein)\b/i;
+/** Which voice to speak Toli's reply in: the language of the reply itself, never the profile's. */
+const replyLang = (t: string) => (/[஀-௿]/.test(t) ? "ta-IN" : /[ऀ-ॿ]/.test(t) ? "hi-IN" : TA_HINT.test(t) ? "ta-IN" : HI_HINT.test(t) ? "hi-IN" : "en-IN");
 export const myLang = () => LANG_CODE[readProfile().langs[0]] ?? "en-IN";
 const WINDOWS = ["before 6 am", "6 to 9 am", "9 am to 12 noon", "2 to 5 pm", "after 6 pm"];
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -157,7 +210,7 @@ function DeliveryPicker({ pool }: { pool: Pool }) {
       <div className="row fgChips" role="radiogroup" aria-label="Time window">
         {WINDOWS.map((w) => <button key={w} role="radio" aria-checked={win === w} disabled={busy} className={`chip${win === w ? " on" : ""}`} data-mark={`win-${w}`} onClick={() => set({ window: w })}>{w}</button>)}
       </div>
-      <p className="lbl row" style={{ gap: 6, margin: "14px 0 8px" }}><Ic n="pin" s={13} />DROP POINT {place && <span className="fgLoc"><i />{place.area} detected</span>}</p>
+      <p className="lbl row" style={{ gap: 6, margin: "14px 0 8px" }}><Ic n="pin" s={13} />DROP POINT <LocDot on={!!place} /></p>
       <form className="row" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); set({ to }); }}>
         <input value={to} onChange={(e) => setTo(e.target.value)} aria-label="Drop point" style={{ flex: 1 }} />
         <button className="btn2" disabled={busy || !to.trim()}>Save</button>
@@ -187,18 +240,32 @@ export function Need() {
   const stop = useRef<(() => void) | null>(null);
   const thread = useRef<HTMLDivElement>(null);
   useEffect(() => () => { stop.current?.(); stopSpeaking(); }, []);
+  // Straight from onboarding: what the buyer told Toli is sent as their first need, so Toli finds a pool right away.
+  const handoff = (useLocation().state as { say?: string } | null)?.say;
+  const sentHandoff = useRef(false);
+  useEffect(() => { if (handoff && !sentHandoff.current) { sentHandoff.current = true; send(handoff); } }, [handoff]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }); }, [turns, busy]);
 
   const p = currentPool(state, poolId) ?? (turns.length ? currentPool(state) : undefined);
   const joined = !!poolId || turns.some((t) => t.steps?.some((s) => s.tool === "find_or_create_pool" && s.ok));
   const mine = p?.buyers[ME];
 
-  function mic() {
-    if (rec) { stop.current?.(); setRec(false); return; }
-    if (!sttSupported()) { setErr("This browser can’t listen. Type it, or try the example."); return; }
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  function listenNow() {
     stopSpeaking(); setTalking(false);
     setErr(null); setRec(true); setHeard("");
-    stop.current = listen(lang, (t, final) => { setHeard(t); if (final && t) send(t); }, () => setRec(false));
+    stop.current = listen(lang, (t, final) => { setHeard(t); if (final && t) send(t); }, () => { setRec(false); stop.current = null; });
+  }
+  // the moment someone starts typing, the mic and Toli's voice step aside (nothing typed is ever wiped)
+  function stopForTyping() {
+    const st = stop.current as (null | (() => void) & { cancel?: () => void });
+    st?.cancel?.(); stop.current = null; setRec(false); setHeard(""); stopSpeaking(); setTalking(false);
+  }
+  function mic() {
+    if (rec) { stop.current?.(); stop.current = null; setRec(false); return; }
+    if (!sttSupported()) { setErr("This browser can’t listen. Type it, or try the example."); return; }
+    listenNow(); // tapping while Toli talks interrupts it and listens
   }
 
   async function send(said: string) {
@@ -211,7 +278,8 @@ export function Need() {
       if (joinedPool) setPoolId(joinedPool);
       setTurns([...next, { role: "model", text: r.text, steps: r.steps.map((s) => ({ tool: s.tool, summary: s.summary, ok: s.ok })) }]);
       await refresh();
-      if (voiceOn) { setTalking(true); speak(r.text, lang).finally(() => setTalking(false)); }
+      // speak in the language Toli replied in, then listen again (hands-free) so the buyer can just answer
+      if (voiceOn) { setTalking(true); speak(r.text, replyLang(r.text)).finally(() => { setTalking(false); if (alive.current && sttSupported()) window.setTimeout(() => { if (alive.current && !stop.current) listenNow(); }, 450); }); }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -227,7 +295,7 @@ export function Need() {
       <Grid cols="1fr 1fr">
         <div className="gl" style={{ borderRadius: 30, padding: 28 }}>
           <div className="row sb">
-            <span className="chip"><Sparkle s={12} /> {rec ? "Listening…" : talking ? "Toli is speaking" : busy ? "Toli is thinking…" : `Talking in ${prof.langs[0] ?? "English"}`}</span>
+            <span className="chip"><Sparkle s={12} /> {rec ? "Listening…" : talking ? "Toli is speaking" : busy ? "Toli is thinking…" : "Speak in any language"}</span>
             <button type="button" className="chip" aria-pressed={voiceOn} onClick={() => { const v = !voiceOn; setVoiceOn(v); localStorage.setItem("toli-speak", v ? "1" : "0"); if (!v) stopSpeaking(); }}><Ic n={voiceOn ? "wave" : "x"} s={12} />{voiceOn ? "Toli talks back" : "Text only"}</button>
           </div>
           <div ref={thread} className="fgScroll fgThreadNeed" aria-live="polite">
@@ -244,14 +312,14 @@ export function Need() {
           </div>
           <form onSubmit={(e) => { e.preventDefault(); send(text); }} style={{ marginTop: 16 }}>
             <span className="lbl">OR TYPE IT</span>
-            <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }} placeholder={SAMPLES[short] ?? SAMPLES.en} style={{ marginTop: 8 }} />
+            <textarea rows={2} value={text} onFocus={stopForTyping} onChange={(e) => { if (rec) stopForTyping(); setText(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }} placeholder={SAMPLES[short] ?? SAMPLES.en} style={{ marginTop: 8 }} />
             <div className="row" style={{ gap: 10, marginTop: 12, flexWrap: "wrap" }}>
               <button className="btn" disabled={busy || !text.trim()} data-mark="send">{busy ? "Toli is thinking…" : "Send to Toli"} <Ic n="arrow" s={17} /></button>
               {!turns.length && <button type="button" className="btn2" disabled={busy} onClick={() => send(SAMPLES[short] ?? SAMPLES.en)}>Try an example</button>}
             </div>
           </form>
           {err && <p className="fgErr" style={{ marginTop: 14 }}>{err}</p>}
-          <p className="row mt" style={{ gap: 8, fontSize: 13, margin: "16px 0 0" }}><Sparkle s={14} />{g ? `Today one kitchen pays ${unitRs(g.listPrice)}/${g.unit}. Pools of ${kg(g.tiers?.[3]?.[0] ?? 5000, g.unit)} close near ${unitRs(g.tiers?.[3]?.[1] ?? g.listPrice)}.` : "Gemini listens in Hindi, Tamil, Telugu, Malayalam, English or a mix."}</p>
+          <p className="row mt" style={{ gap: 8, fontSize: 13, margin: "16px 0 0" }}><Sparkle s={14} />{g && joined ? `For ${p!.goodName}: one buyer alone pays about ${unitRs(g.listPrice)}/${g.unit}. Pools of ${kg(g.tiers?.[3]?.[0] ?? 5000, g.unit)} close near ${unitRs(g.tiers?.[3]?.[1] ?? g.listPrice)} (indicative).` : "Gemini listens in Hindi, Tamil, Telugu, Malayalam, English or a mix."}</p>
         </div>
         <div className="card" data-mark="understood">
           <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={18} />Toli understood</span>} right={joined ? <Chip cls="okb">Order matched to a pool</Chip> : <Chip>Waiting</Chip>} />
@@ -362,7 +430,7 @@ export function Match() {
     <Screen ghost="We Found Your Pool" photo="onionsacks" pos="center 50%" active="grid" tab={<Steps active={1} />}>
       <Grid cols="1fr 1.1fr">
         <div>
-          <PoolMap pools={(state?.pools ?? []).filter((x) => x.good !== "suv")} mine={p} here={place?.area || readProfile().area || p?.area || "Anna Nagar"} city={place?.city || "Chennai"} />
+          <PoolMap pools={state?.pools ?? []} mine={p} here={place?.area || readProfile().area || p?.area || "Anna Nagar"} city={place?.city || "Chennai"} />
           <div className="card" style={{ marginTop: 16 }} data-mark="rules">
             <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={16} />How Toli found this pool</span>} />
             {(p?.match ?? []).map((m, i) => (

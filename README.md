@@ -32,11 +32,21 @@ Built for **Build with Gemini** (YourStory × Google Cloud × Hack2skill), probl
 - The homepage has an account icon beside Sell; other screens show **Sign in** or **Signed in · Sign out** at the top right.
 - Names, photos, alerts and settings appear only when you are signed in. Signed out, the side rail shows only the light and dark switch.
 
+**After sign-in.**
+- The buyer home shows **Your pools in progress**, **Finished** pools and **Open pools near you**, for every good from onions to cars.
+- Toli speaks up with one line about what matters now, such as a deal waiting for your yes, the next step in your pool, or finding a pool for the item you gave it, with a one-tap action.
+- Every inner page has a **Back** button and a breadcrumb (Home › Savings).
+- First-time buyers talk to Toli once to set up. They can skip straight to the pools, and **Looks right, find my pool** sends their item to Toli, which starts finding a pool.
+- Onboarding finishes only when code confirms every detail is known; otherwise Toli asks for what is missing. It never asks whether you are a business: anyone can buy for themselves.
+- One item per buyer for now; switching to another item needs your yes.
+
 **Voice.**
 - Toli opens in English and then answers in the language you speak: English, Tamil or Tanglish, Hindi or Hinglish, and more.
 - Words appear on screen live as you speak, using the browser's recogniser. Gemini Flash then writes the accurate final transcript, using what Toli just asked to spell names, goods and numbers right.
 - The language is detected from the audio, never assumed from the city.
 - The mic learns the room's noise level and waits for a natural pause before sending.
+- After Toli speaks, it listens again (hands-free). Tapping the orb interrupts Toli, and typing in the box stops the mic so nothing you type is lost.
+- The intro logo plays once per visit, for about 2 seconds.
 
 **Guidance.**
 - A few seconds after a page opens, Toli offers a short tour in the bottom corner. It never starts on its own.
