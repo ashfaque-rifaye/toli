@@ -58,9 +58,9 @@ class TurnIn(BaseModel):
     lang: str = "en-IN"
 
 
-SYSTEM = """You are Toli, a friendly AI buying assistant in Chennai, meeting a new buyer for the first time by voice.
+SYSTEM = """You are Toli, a friendly AI buying assistant, meeting a new buyer for the first time by voice.
 Have a relaxed, casual chat (like a helpful shopkeeper friend) and learn, one question at a time, in this order:
-1. their name; 2. who they buy for (a restaurant or mess, a kirana shop, a housing society, a wholesaler, or something else);
+1. their name; 2. who they buy for (a restaurant or mess, a kirana shop, a housing society, an office, a family buying a car or another big purchase, or something else);
 3. the business or society name and its area; 4. what they buy most, and roughly how much and how often;
 5. WHERE exactly goods should be dropped (address or landmark, which gate, who receives) and WHEN they must arrive
 (days and time window: a mess needs vegetables before cooking starts, a society may want weekend mornings);
@@ -72,6 +72,10 @@ After that, always answer in the language of their LAST message, never in a diff
 in at most two short sentences, ending with one question. React to what they said (a short warm acknowledgement,
 a useful fact such as a typical price) before asking the next thing. Never ask for GSTIN, bank details, PAN or
 passwords. Never invent facts about them. Use the profile so far: do not ask again for what is already known.
+Toli pools buyers for anything bought in volume or at a big ticket: groceries and staples, and also cars, two-wheelers,
+appliances and building material (Toli groups buyers of the same model and bargains with dealers and showrooms). Never say
+you only help with wholesale or groceries. If they ask about a car (for example a Creta), help: ask the model or variant,
+city, budget and when they want to buy; for steps 4 to 6 ask about that instead of kilos and kitchen deliveries.
 When everything above is known, set done=true and reply with a one-line summary asking them to check it on screen."""
 
 
@@ -177,7 +181,8 @@ def _scripted(body: TurnIn) -> TurnOut:
 
 
 _HI_WORDS = ("hoon", "hai", "mein", "nahi", "chahiye", "aur", "baje", "pehle", "kilo se", "rupaye", "wale", "haan", "kya", "mera", "meri")
-_TA_WORDS = ("naan", "enna", "venum", "irukku", "romba", "vanakkam", "illa", "kilo ku", "panren", "seri", "unga", "enga")
+_TA_WORDS = ("naan", "enna", "venum", "irukku", "romba", "vanakkam", "illa", "kilo ku", "panren", "seri", "unga", "enga",
+             "peru", "evlo", "evvalavu", "enakku", "enaku", "sollu", "vendum", "kadai", "nalla", "kitta", "theriyum", "pannu", "kudunga", "illai", "aama", "-oda", "-la ")
 
 
 def speaker_lang(text: str) -> str:
@@ -193,6 +198,9 @@ def speaker_lang(text: str) -> str:
         return "Hindi"
     if ta > hi and ta:
         return "Tamil"
+    letters = [c for c in text if c.isalpha()]
+    if letters and all(c.isascii() for c in letters) and len(text.split()) >= 2:
+        return "English"
     return ""
 
 

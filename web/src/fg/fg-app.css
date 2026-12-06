@@ -827,3 +827,26 @@ html:has(.fg) { scroll-behavior: smooth; }
 .fg[data-theme="light"] .pill, .fg[data-theme="light"] .tab, .fg[data-theme="light"] .rail, .fg[data-theme="light"] .chip {
   backdrop-filter: blur(30px) saturate(1.9); -webkit-backdrop-filter: blur(30px) saturate(1.9);
 }
+
+/* homepage account icon beside Sell (icon only), and its small menu when signed in */
+.fg .fgAuthIcon { position: absolute; top: 18px; right: 14px; z-index: 5; width: 56px; height: 56px; padding: 0 !important; justify-content: center; border: 0; cursor: pointer; color: var(--ink); }
+.fg .fgAuthIcon .fgAuthDot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; }
+.fg .fgAuthMenu { position: absolute; top: 84px; right: 14px; z-index: 6; min-width: 220px; border-radius: 22px; padding: 14px; display: grid; gap: 6px; }
+.fg .fgAuthMenu a, .fg .fgAuthMenu button { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; text-align: left; }
+.fg .fgAuthMenu a:hover, .fg .fgAuthMenu button:hover { background: var(--acs); }
+@media (max-width: 900px) {
+  .fg .fgAuthIcon { top: 70px; right: 12px; }
+  .fg .fgAuthMenu { top: 132px; right: 12px; }
+}
+@media (max-width: 900px) {
+  /* homepage Buy / Sell keep their pill shape on phones (the top-bar rule would squash the last pill into a circle) */
+  .fg.fg .fgPills .pill.fgSidePill { width: auto; min-width: 104px; padding: 0 16px !important; gap: 10px; justify-content: space-between; white-space: nowrap; }
+}
+
+/* live captions while someone speaks: words appear as they are said, with a caret; Gemini's final transcript replaces them */
+.fg .fgInterim { opacity: .88; }
+.fg .fgInterim p::after { content: ""; display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; vertical-align: -2px; background: currentColor; animation: fgCaret 1s steps(1) infinite; }
+@keyframes fgCaret { 50% { opacity: 0; } }
+.fg.fg .fgAuthMenu { position: absolute !important; left: auto !important; width: 240px; border: 1px solid var(--glb); background: color-mix(in srgb, var(--s) 90%, transparent); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 18px 40px -18px rgba(20, 14, 70, .5); }
+.fg.fg .fgAuthMenu { background: rgba(252, 251, 255, .9); }
+.fg[data-theme="dark"] .fgAuthMenu, [data-theme="dark"] .fg .fgAuthMenu { background: rgba(24, 21, 38, .9) !important; }

@@ -29,10 +29,13 @@ class Transcript(BaseModel):
     language: str = Field(description="ISO 639-1 code of the spoken language, e.g. hi, ta, bn, te, mr, en")
 
 
-async def transcribe(audio: bytes, mime_type: str, hint: Optional[str] = None) -> Transcript:
+async def transcribe(audio: bytes, mime_type: str, hint: Optional[str] = None, context: str = "") -> Transcript:
     if gemini.mock_mode():
         return Transcript(transcript="Mujhe Pune mein Creta automatic chahiye, 20 lakh tak", language="hi")
-    hint_txt = f" The speaker probably uses {LANGUAGES.get(hint, hint)}." if hint and hint != "auto" else ""
+    # The hint is soft: it is only the language they used last time. Always trust what you actually hear.
+    hint_txt = (f" Their previous message was in {LANGUAGES.get(hint, hint)}, but people switch languages: transcribe the language you actually hear." if hint and hint != "auto" else
+                " Do not assume a language from the city: many people here speak plain English.")
+    ctx_txt = f' Toli had just asked: "{context[:300]}". Use it only to spell names, goods and numbers correctly; never put words in their mouth.' if context.strip() else ""
     system = (
         "You transcribe short voice messages from Indian buyers and sellers (kitchens, shops, housing societies, traders, "
         "farmers, agents, car buyers) talking to Toli, a buying assistant. Tamil speakers often mix English: when they "
@@ -43,15 +46,17 @@ async def transcribe(audio: bytes, mime_type: str, hint: Optional[str] = None) -
         "Bengali-Assamese script, Telugu = Telugu script, Tamil = Tamil script, Kannada = Kannada script, Malayalam = Malayalam "
         "script, Gujarati = Gujarati script, Punjabi = Gurmukhi, Odia = Odia script, Urdu = Perso-Arabic. Only Hinglish or "
         "English speech is written in Latin script. Car and brand names stay in Latin letters (Creta, Nexon EV, XUV 3XO)."
-        + hint_txt
-        + " If nothing intelligible was said, return an empty transcript."
+        + hint_txt + ctx_txt
+        + " Write numbers, prices and quantities as digits (200 kg, Rs 31). Keep every word they said, including fillers that carry meaning; "
+        "do not translate, summarise or correct grammar. If nothing intelligible was said, return an empty transcript."
     )
+    # Recognition is the core of Toli, so it runs on the full Flash model (better with accents, code-mixing and noise),
+    # falling back to Flash-Lite only if Flash fails.
     return await gemini.generate_structured(
         Transcript,
         [types.Part.from_bytes(data=audio, mime_type=mime_type), "Transcribe this voice message."],
         purpose="voice_transcribe",
         system=system,
-        fast=True,
     )
 
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { placeLabel, usePlace } from "../locate";
 import { ai, type OnboardHeard } from "../../desk/api";
-import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
+import { listen, speak, stopSpeaking, sttSupported, setVoiceContext } from "../../voice";
 import { useFlowNav } from "../flow";
 import { Ic } from "../ui";
 import { AiTag, EMPTY, Orb, photoFor, ROLE_ITEMS, ROLE_PHOTO, Sparkle, useProfile, type Profile } from "../kit";
@@ -83,6 +83,7 @@ export function TalkOnboard() {
       setLines(next);
       setDone(r.done);
       setBusy(false);
+      setVoiceContext(r.reply);
       await speak(r.reply, voiceLang(r.reply));
       if (alive.current && !r.done && handsFreeRef.current && canListen) mic();
     } catch {

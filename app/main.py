@@ -264,7 +264,7 @@ AUDIO_TYPES = ("audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"
 
 
 @app.post("/api/voice/transcribe", response_model=voice_mod.Transcript)
-async def voice_transcribe(audio: UploadFile = File(...), hint: str = Form("auto")) -> voice_mod.Transcript:
+async def voice_transcribe(audio: UploadFile = File(...), hint: str = Form("auto"), context: str = Form("")) -> voice_mod.Transcript:
     mime = (audio.content_type or "").split(";")[0]
     if mime not in AUDIO_TYPES:
         raise HTTPException(415, f"Unsupported audio type {audio.content_type}")
@@ -274,7 +274,7 @@ async def voice_transcribe(audio: UploadFile = File(...), hint: str = Form("auto
     if len(data) < 1200:
         return voice_mod.Transcript(transcript="", language=hint if hint != "auto" else "en")
     try:
-        return await voice_mod.transcribe(data, mime, hint)
+        return await voice_mod.transcribe(data, mime, hint, context)
     except Exception as e:  # noqa: BLE001
         raise _ai_error(e) from e
 

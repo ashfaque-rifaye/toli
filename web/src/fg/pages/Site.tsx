@@ -2,14 +2,15 @@
 import { useFlowNav } from "../flow";
 import { identify } from "../track";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Link, useParams } from "react-router-dom";
 import { listen, sttSupported } from "../../voice";
 import { Home } from "./Home";
-import { signIn, useFg } from "../store";
+import { findAccount, homeOf, registerAccount, signIn, signInAccount, useFg, useSession, type Role } from "../store";
 import { Ic, Logo, Page, ph, VID, Wave } from "../ui";
 import { AiTag, Orb, REF_PRICE, ROLE_ITEMS, ROLE_LOOKING, ROLE_PHOTO, Sparkle, useProfile } from "../kit";
 import { ai } from "../../desk/api";
+import { seedDemoSeller } from "./SellOnboard";
 
 // ================================================================ website: one scrolling homepage (Home.tsx)
 export const Landing = () => <Home />;
@@ -61,30 +62,63 @@ const onStyle = { background: "var(--ac)", color: "var(--aci)" };
 const SELL_STEPS = ["Phone", "Code", "Talk", "Check"];
 export const SELL_QUOTE: [string, string, string] = ["Toli brings me pooled orders from forty kitchens. I quote once and the truck goes out full.", "Murugan, an onion trader at Koyambedu", "murugan"];
 
+const LOGIN_STEPS = ["Phone", "Code"];
+const mask = (p?: string) => { const d = (p || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `+91 ${d.slice(0, 2)}••• ••${d.slice(7)}` : "this number"; };
+
+/** /signin (buyer) and /sell (seller). Signed in already → straight into the app. Otherwise Toli first asks if you have an account:
+ *  yes → sign in with your number (Toli recognises whether you are a buyer or a seller); no → register as a buyer or a seller. */
 export function SignIn() {
   const nav = useFlowNav();
-  const seller = useLocation().pathname.startsWith("/sell");
+  const loc = useLocation();
+  const seller = loc.pathname.startsWith("/sell");
+  const role: Role = seller ? "seller" : "buyer";
+  const sess = useSession();
+  const q = new URLSearchParams(loc.search).get("have");
+  const [mode, setMode] = useState<"ask" | "login" | "register">(q === "yes" ? "login" : q === "no" ? "register" : "ask");
   const codeAt = seller ? "/sell/code" : "/start/code";
   const [phone, setPhone] = useState("");
   const [lang, setLang] = useState("English");
   const ok = phone.replace(/\D/g, "").length === 10;
+  if (sess[role]) return <Navigate to={(loc.state as { next?: string } | null)?.next || homeOf(role)} replace />;
+  const login = mode === "login";
+  const send = () => { identify({ phone }); nav(codeAt, { state: { phone, mode } }); };
+  const shell = { photo: seller ? "farmer" : "neighbours", pos: "center 55%", ghost: login ? <>Welcome<br />Back</> : seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>,
+    sub: seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof.",
+    ...(seller ? { quote: SELL_QUOTE } : {}) };
+  if (mode === "ask") return (
+    <Auth {...shell} step={0} back="/" {...(seller ? { steps: SELL_STEPS } : {})}>
+      <H2 t="Do you have a Toli account?" s={seller ? "Sign in if you already sell with Toli. New here? Register as a seller in two minutes." : "Sign in if you already buy with Toli. New here? Register as a buyer in two minutes."} />
+      <button className="btn" style={{ width: "100%" }} onClick={() => setMode("login")}><Ic n="user" s={17} />Yes, sign in with my number</button>
+      <button className="btn2" style={{ width: "100%", marginTop: 12 }} onClick={() => setMode("register")}>No, register as a {role} <Ic n="arrow" s={17} /></button>
+      <p className="mt" style={{ fontSize: 14, lineHeight: 1.5, marginTop: 26 }}>
+        {seller ? <>Want to buy instead? <Link className="ac" style={{ fontWeight: 700 }} to="/signin">Go to buyer sign-in</Link></> : <>Want to sell instead? <Link className="ac" style={{ fontWeight: 700 }} to="/sell">Go to seller sign-in</Link></>}
+      </p>
+    </Auth>
+  );
   return (
-    <Auth photo={seller ? "farmer" : "neighbours"} pos="center 55%" step={0} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back="/" {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
-      <H2 t={seller ? "Register to sell" : "Sign in"} s={seller ? "Traders, farmers, brands, distributors, dealers, brokers, commission agents and sales executives. Start with your mobile number." : "Use your mobile number. We send a 6-digit code by SMS, or Toli can call and read it out."} />
+    <Auth {...shell} step={0} back="/" {...(login ? { steps: LOGIN_STEPS } : seller ? { steps: SELL_STEPS } : {})}>
+      <H2 t={login ? "Sign in" : seller ? "Register to sell" : "Register to buy"} s={login ? "Use the mobile number you registered with. Toli recognises whether you buy, sell or both, and takes you to the right place." : seller ? "Traders, farmers, brands, distributors, dealers, brokers, commission agents and sales executives. Start with your mobile number." : "Kitchens, kiranas, housing societies and offices. Start with your mobile number."} />
       <label htmlFor="ph" className="lbl" style={{ marginBottom: 8 }}>Mobile number</label>
       <div className="row" style={{ gap: 10 }}>
         <span className="row" style={{ height: 56, padding: "0 16px", borderRadius: 18, border: "1.5px solid var(--line)", background: "var(--card)", fontWeight: 700, gap: 6, flex: "none" }}>IN +91</span>
-        <input id="ph" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98400 12345" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <input id="ph" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98400 12345" value={phone} onChange={(e) => setPhone(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok) send(); }} />
       </div>
-      <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={!ok} onClick={() => { identify({ phone }); nav(codeAt, { state: { phone } }); }}>Send code <Ic n="arrow" s={17} /></button>
-      <button className="btn2" style={{ width: "100%", marginTop: 12 }} disabled={!ok} onClick={() => { identify({ phone }); nav(codeAt, { state: { phone } }); }}><Ic n="phone" s={17} />Call me with the code</button>
-      <div className="row sb" style={{ marginTop: 34, fontSize: 14 }}>
+      {login && <p className="fgDemoNote" role="note" style={{ margin: "14px 0 0", padding: "12px 16px", borderRadius: 16, background: "var(--acs)", color: "var(--ink)", fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>
+        For demo: <b>98400 12345</b> is a buyer and <b>98410 54321</b> a seller. A number you registered on this device works too.
+      </p>}
+      <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={!ok} onClick={send}>Send code <Ic n="arrow" s={17} /></button>
+      <button className="btn2" style={{ width: "100%", marginTop: 12 }} disabled={!ok} onClick={send}><Ic n="phone" s={17} />Call me with the code</button>
+      <p className="mt" style={{ fontSize: 14, lineHeight: 1.5, marginTop: 18 }}>
+        {login ? <>No account yet? <button type="button" className="ac" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer" }} onClick={() => setMode("register")}>Register as a {role}</button></>
+          : <>Already have an account? <button type="button" className="ac" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer" }} onClick={() => setMode("login")}>Sign in</button></>}
+      </p>
+      <div className="row sb" style={{ marginTop: 26, fontSize: 14 }}>
         <span className="mt">Language</span>
         <span className="row" style={{ gap: 8 }} role="radiogroup" aria-label="Language">
           {["English", "தமிழ்", "हिन्दी"].map((l) => <button key={l} role="radio" aria-checked={lang === l} className="chip" onClick={() => setLang(l)} style={lang === l ? onStyle : undefined}>{l}</button>)}
         </span>
       </div>
-      <p className="mt" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 34 }}>Calls with sellers are recorded to settle disputes. Your phone number is stored masked.</p>
+      <p className="mt" style={{ fontSize: 12, lineHeight: 1.5, marginTop: 26 }}>Calls with sellers are recorded to settle disputes. Your phone number is stored masked.</p>
     </Auth>
   );
 }
@@ -92,7 +126,19 @@ export function SignIn() {
 export function Code() {
   const nav = useFlowNav();
   const seller = useLocation().pathname.startsWith("/sell");
-  const talkAt = seller ? "/sell/talk" : "/start/talk";
+  const role: Role = seller ? "seller" : "buyer";
+  const st = (useLocation().state || {}) as { phone?: string; mode?: string };
+  const login = st.mode === "login";
+  const [missing, setMissing] = useState(false);
+  const register = (r: Role) => { registerAccount(st.phone, r); signIn(r); nav(r === "seller" ? "/sell/talk" : "/start/talk"); };
+  const verify = () => {
+    if (!login) { const a = findAccount(st.phone); if (a?.[role]) { signInAccount(a); if (a.seller && a.name) seedDemoSeller(a.name); nav(homeOf(role)); return; } register(role); return; }
+    const a = findAccount(st.phone);
+    if (!a) { setMissing(true); return; }
+    signInAccount(a);
+    if (a.seller && a.name) seedDemoSeller(a.name);
+    nav(homeOf(a[role] ? role : a.buyer ? "buyer" : "seller"));
+  };
   const [d, setD] = useState(["", "", "", "", "", ""]);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const [t, setT] = useState(24);
@@ -100,8 +146,8 @@ export function Code() {
   useEffect(() => { refs.current[0]?.focus(); }, []);
   const full = d.every((x) => x);
   return (
-    <Auth photo={seller ? "farmer" : "neighbours"} pos="center 55%" step={1} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back={seller ? "/sell" : "/signin"} {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})}>
-      <H2 t="Enter the code" s={<>Sent to your mobile. <Link to={seller ? "/sell" : "/signin"} className="ac" style={{ fontWeight: 700 }}>Change number</Link></>} />
+    <Auth photo={seller ? "farmer" : "neighbours"} pos="center 55%" step={1} ghost={seller ? <>Sell<br />With Toli</> : <>Welcome<br />to Toli</>} sub={seller ? "Pooled bulk orders from kitchens, shops and societies. Paid on proof of delivery." : "Buy with your neighbours. Bargain by voice. Pay only on proof."} back={seller ? "/sell" : "/signin"} {...(seller ? { steps: SELL_STEPS, quote: SELL_QUOTE } : {})} {...(login ? { steps: LOGIN_STEPS } : {})}>
+      <H2 t="Enter the code" s={<>Sent to {mask(st.phone)}. <Link to={(seller ? "/sell" : "/signin") + (login ? "?have=yes" : "?have=no")} className="ac" style={{ fontWeight: 700 }}>Change number</Link></>} />
       <p className="fgDemoNote" role="note" style={{ margin: "0 0 16px", padding: "12px 16px", borderRadius: 16, background: "var(--acs)", color: "var(--ink)", fontSize: 15, fontWeight: 700, lineHeight: 1.4 }}>
         For demo: type any six-digit number to proceed.
       </p>
@@ -110,12 +156,22 @@ export function Code() {
           <input key={i} ref={(el) => { refs.current[i] = el; }} aria-label={`Digit ${i + 1}`} inputMode="numeric" autoComplete={i ? "off" : "one-time-code"} maxLength={1} value={x}
             onPaste={(e) => { const v = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6); if (v.length > 1) { e.preventDefault(); setD((c) => c.map((y, j) => v[j] ?? y)); refs.current[Math.min(5, v.length)]?.focus(); } }}
             onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(-1); setD((c) => c.map((y, j) => (j === i ? v : y))); if (v) refs.current[i + 1]?.focus(); }}
-            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) { signIn(seller ? "seller" : "buyer"); nav(talkAt); } }}
+            onKeyDown={(e) => { if (e.key === "Backspace" && !d[i]) refs.current[i - 1]?.focus(); if (e.key === "Enter" && full) verify(); }}
             style={{ width: 58, height: 72, textAlign: "center", fontSize: 30, fontWeight: 700, padding: 0 }} />
         ))}
       </div>
       <p className="row mt" style={{ gap: 8, fontSize: 14, margin: "18px 0 0" }}><Ic n="clock" s={16} />{t ? `Resend in 0:${String(t).padStart(2, "0")}` : <button className="ac" style={{ background: "none", border: 0, padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer" }} onClick={() => setT(30)}>Resend the code</button>}</p>
-      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={() => { signIn(seller ? "seller" : "buyer"); nav(talkAt); }}>Verify <Ic n="arrow" s={17} /></button>
+      <button className="btn" style={{ width: "100%", marginTop: 26 }} disabled={!full} onClick={verify}>Verify <Ic n="arrow" s={17} /></button>
+      {missing && (
+        <div className="card" role="alert" style={{ marginTop: 18, borderRadius: 24, padding: "20px 22px" }}>
+          <b>No Toli account for {mask(st.phone)}</b>
+          <p className="mt" style={{ fontSize: 14, lineHeight: 1.5, margin: "6px 0 14px" }}>Register this number now. Choose how you will use Toli:</p>
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <button className="btn" onClick={() => register("buyer")}>Register as a buyer</button>
+            <button className="btn2" onClick={() => register("seller")}>Register as a seller</button>
+          </div>
+        </div>
+      )}
       <div className="card" style={{ marginTop: 26, borderRadius: 24, padding: "20px 22px" }}>
         <div className="row" style={{ alignItems: "flex-start" }}>
           <span className="rb on" style={{ width: 42, height: 42 }}><Ic n="phone" s={18} /></span>

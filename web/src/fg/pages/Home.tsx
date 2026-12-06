@@ -4,8 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { IconName } from "../icons";
-import { useFg } from "../store";
-import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, railTop, RAIL_H, AuthPill, Wave, type NavItem, Dock } from "../ui";
+import { useFg, useSession } from "../store";
+import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, railTop, RAIL_H, AuthIcon, Wave, type NavItem, Dock } from "../ui";
 
 const SECTIONS: [string, string][] = [["how", "How it works"], ["agents", "AI agents"], ["sellers", "For sellers"], ["pricing", "Pricing"], ["faq", "Questions"]];
 const go = (id: string, behavior: ScrollBehavior = "smooth") => {
@@ -137,6 +137,7 @@ function LiveDesk() {
 }
 
 function Hero({ active }: { active: string }) {
+  const sess = useSession();
   const { state } = useFg();
   const biggest = (state?.pools ?? []).reduce((m, p) => Math.max(m, p.members), 0); // the largest open pool right now
   const frame = useRef<HTMLElement>(null), win = useRef<HTMLDivElement>(null);
@@ -161,10 +162,10 @@ function Hero({ active }: { active: string }) {
         <div aria-hidden="true" style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg,var(--scrim),rgba(0,0,0,0) 45%)" }} />
       </div>
       <div className="fgPills">
-        <Link className="pill fgSidePill" to="/signin" style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
-        <Link className="pill fgSidePill" to="/sell" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
+        <Link className="pill fgSidePill" to={sess.buyer ? "/app" : "/signin"} style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
+        <Link className="pill fgSidePill" to={sess.seller ? "/seller" : "/sell"} style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
       </div>
-      <AuthPill home />
+      <AuthIcon />
       <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>}
         options={SLIDES.map((x) => `${x.tag}: ${x.tab[k][2]}`)} onPick={(o) => { setI(SLIDES.findIndex((x) => o.startsWith(x.tag + ":"))); setPaused(true); }} />)}</div>
       <Nav items={SITE_NAV} active={active} />

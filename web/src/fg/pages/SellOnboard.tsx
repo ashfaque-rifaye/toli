@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { placeLabel, usePlace } from "../locate";
 import { Navigate } from "react-router-dom";
 import { ai, type SellerHeard } from "../../desk/api";
-import { listen, speak, stopSpeaking, sttSupported } from "../../voice";
+import { listen, speak, stopSpeaking, sttSupported, setVoiceContext } from "../../voice";
 import { useFlowNav } from "../flow";
 import { Ic } from "../ui";
 import { AiTag, Orb, photoFor, Sparkle } from "../kit";
@@ -44,10 +44,17 @@ export function useSellerProfile(): [SellerProfile, (p: Partial<SellerProfile>) 
   useEffect(() => { const on = () => setP(readSeller()); window.addEventListener(KEY, on); return () => window.removeEventListener(KEY, on); }, []);
   return [p, (u) => { const n = { ...readSeller(), ...u }; localStorage.setItem(KEY, JSON.stringify(n)); setP(n); window.dispatchEvent(new Event(KEY)); }];
 }
-/** The seller app opens only for a seller who has registered; everyone else is sent to register first. */
+/** The seller app opens only for a seller who has finished registering. */
 export function SellerGate({ children }: { children: ReactNode }) {
   const [s] = useSellerProfile();
-  return s.done ? <>{children}</> : <Navigate to="/sell" replace />;
+  return s.done ? <>{children}</> : <Navigate to="/sell/talk" replace />; // signed in but not finished registering: finish it
+}
+/** A returning demo seller (recognised by number) opens straight into the seller app. */
+export function seedDemoSeller(name: string) {
+  if (readSeller().done) return;
+  localStorage.setItem(KEY, JSON.stringify({ ...EMPTY_SELLER, name, kind: "Wholesaler or trader", business: `${name} Onion Traders`, area: "Koyambedu, Chennai", reach: "Chennai and nearby",
+    sells: ["Onion", "Potato", "Tomato"], capacity: "5 tonnes a day", minOrder: "100 kg", delivery: "Own truck", leadTime: "Next day", done: true }));
+  window.dispatchEvent(new Event(KEY));
 }
 
 function merge(p: SellerProfile, h: SellerHeard): Partial<SellerProfile> {
@@ -105,6 +112,7 @@ export function SellTalk() {
       setLines([...history, { role: "toli", text: r.reply }]);
       setDone(r.done);
       setBusy(false);
+      setVoiceContext(r.reply);
       await speak(r.reply, voiceLang(r.reply));
       if (alive.current && !r.done && handsFreeRef.current && canListen) mic();
     } catch {

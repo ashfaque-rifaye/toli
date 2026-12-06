@@ -22,10 +22,11 @@ export const api = {
   pools: () => req<Pool[]>("/api/pools"),
   catalog: () => req<Catalog>("/api/catalog"),
   fairPrice: (car: string, city: string) => req<FairPrice>(`/api/fairprice?car=${encodeURIComponent(car)}&city=${encodeURIComponent(city)}`),
-  transcribe: (audio: Blob, hint: string) => {
+  transcribe: (audio: Blob, hint: string, context = "") => {
     const fd = new FormData();
     fd.append("audio", audio, "voice." + (audio.type.includes("ogg") ? "ogg" : audio.type.includes("mp4") ? "m4a" : "webm"));
     fd.append("hint", hint);
+    if (context) fd.append("context", context.slice(0, 300));
     return req<{ transcript: string; language: string }>("/api/voice/transcribe", { method: "POST", body: fd });
   },
   tts: async (text: string, language: string): Promise<Blob | null> => {

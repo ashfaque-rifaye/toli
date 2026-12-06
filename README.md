@@ -7,7 +7,7 @@ Toli is Collective Commerce Intelligence for India's phone-first trade. Kitchens
 Built for **Build with Gemini** (YourStory × Google Cloud × Hack2skill), problem statement PS 04 · Open Innovation: Real-World Voice AI with Google Gemini. Shortlisted 4 Dec 2026.
 
 - **Live prototype:** https://toli-163580532635.asia-south1.run.app
-- **Demo sign-in:** enter any mobile number, then **any six-digit code**. No SMS is sent.
+- **Demo sign-in:** Buy or Sell asks if you already have an account. New: register with any mobile number. Returning: sign in with your number and Toli recognises whether you are a buyer or a seller. Demo accounts: **98400 12345** (buyer), **98410 54321** (seller). The code is **any six digits**; no SMS is sent.
 - People, sellers and prices in the demo are fictional or indicative, and labelled so.
 
 ---
@@ -24,7 +24,19 @@ Built for **Build with Gemini** (YourStory × Google Cloud × Hack2skill), probl
 | **Ops**: approvals, undo, reset, audit and analytics | `/ops`, `/ops/audit` |
 | **Architecture**: every part by layer, with a live health check | `/architecture` |
 
-**Sign-in and access.** Buyer pages need a buyer sign-in and seller pages a seller sign-in. Signed-out visitors are sent to the right sign-in page. A **Sign in** or **Signed in · Sign out** button sits at the top right of every screen. Names and photos appear only when you are signed in.
+**Sign-in and access.**
+- Signed in: Buy and Sell go straight into the buyer or seller app.
+- Signed out: they first ask "Do you have a Toli account?". Yes means sign in with your number; the account is looked up by number, so you land in the right app. No means register as a buyer or a seller, based on the button you pressed.
+- A number with no account is offered registration as a buyer or a seller.
+- Buyer pages need a buyer sign-in and seller pages a seller sign-in.
+- The homepage has an account icon beside Sell; other screens show **Sign in** or **Signed in · Sign out** at the top right.
+- Names, photos, alerts and settings appear only when you are signed in. Signed out, the side rail shows only the light and dark switch.
+
+**Voice.**
+- Toli opens in English and then answers in the language you speak: English, Tamil or Tanglish, Hindi or Hinglish, and more.
+- Words appear on screen live as you speak, using the browser's recogniser. Gemini Flash then writes the accurate final transcript, using what Toli just asked to spell names, goods and numbers right.
+- The language is detected from the audio, never assumed from the city.
+- The mic learns the room's noise level and waits for a natural pause before sending.
 
 **Guidance.**
 - A few seconds after a page opens, Toli offers a short tour in the bottom corner. It never starts on its own.

@@ -6,9 +6,9 @@ const PREFERRED = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opu
 
 /** Start recording. `level.current` gets a live 0..1 mic level (drives the orb). Auto-stops on silence. */
 export async function record(level: { current: number }, onSilence?: () => void): Promise<Recording> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   const mime = PREFERRED.find((m) => (window as any).MediaRecorder?.isTypeSupported?.(m)) ?? "";
-  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 64000 } : undefined);
   const chunks: BlobPart[] = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   rec.start(250);
@@ -19,7 +19,7 @@ export async function record(level: { current: number }, onSilence?: () => void)
   ctx.createMediaStreamSource(stream).connect(an);
   const buf = new Uint8Array(an.fftSize);
   const started = performance.now();
-  let lastLoud = started;
+  let lastLoud = started, spoke = 0, floor = 0.03;
   let raf = 0;
   const loop = () => {
     an.getByteTimeDomainData(buf);
@@ -28,9 +28,11 @@ export async function record(level: { current: number }, onSilence?: () => void)
     const lv = Math.min(1, Math.sqrt(sum / buf.length) * 5);
     level.current = level.current * 0.6 + lv * 0.4;
     const now = performance.now();
-    if (lv > 0.08) lastLoud = now;
-    // stop after ~1.6 s of silence once the person has spoken, or after 30 s
-    if (onSilence && ((now - lastLoud > 1600 && lastLoud - started > 400) || now - started > 30000)) {
+    // learn the room's noise floor (fans, traffic) so speech is judged against it, not a fixed level
+    if (lv < floor * 1.5 || now - started < 300) floor = floor * 0.95 + lv * 0.05;
+    if (lv > Math.max(0.07, floor * 2.2)) { lastLoud = now; spoke += 16; }
+    // stop after ~2 s of quiet once they have really spoken (not a cough), give up after 8 s of silence, or after 30 s
+    if (onSilence && ((now - lastLoud > 2000 && spoke > 250) || (now - lastLoud > 3500 && spoke > 0) || (!spoke && now - started > 8000) || now - started > 30000)) {
       onSilence = undefined;
       cb?.();
     }

@@ -114,3 +114,28 @@ export function useSession(): Session {
   useEffect(() => { const f = () => setV(readSession()); window.addEventListener("toli-session", f); window.addEventListener("storage", f); return () => { window.removeEventListener("toli-session", f); window.removeEventListener("storage", f); }; }, []);
   return v;
 }
+
+// ---------------------------------------------------------------- accounts (demo: kept on this device, keyed by mobile number)
+// Registering makes an account for a number as a buyer or a seller; signing in with that number later recognises who it is.
+export type Account = { buyer?: boolean; seller?: boolean; name?: string };
+const ACCOUNTS = "toli.accounts";
+/** Demo numbers that already have accounts, so a returning user can be shown. */
+export const DEMO_ACCOUNTS: Record<string, Account> = {
+  "9840012345": { buyer: true, name: "Senthil" },
+  "9841054321": { seller: true, name: "Murugan" },
+};
+export const tenDigits = (p?: string) => (p || "").replace(/\D/g, "").slice(-10);
+const readAccounts = (): Record<string, Account> => { try { return JSON.parse(localStorage.getItem(ACCOUNTS) || "{}"); } catch { return {}; } };
+export function findAccount(phone?: string): Account | null {
+  const k = tenDigits(phone); if (k.length !== 10) return null;
+  const a = { ...DEMO_ACCOUNTS[k], ...readAccounts()[k] };
+  return a.buyer || a.seller ? a : null;
+}
+export function registerAccount(phone: string | undefined, role: Role) {
+  const k = tenDigits(phone); if (k.length !== 10) return;
+  const all = readAccounts(); all[k] = { ...all[k], [role]: true };
+  try { localStorage.setItem(ACCOUNTS, JSON.stringify(all)); } catch { /* private mode */ }
+}
+/** Sign in to every role the account has. */
+export const signInAccount = (a: Account) => writeSession({ buyer: !!a.buyer || readSession().buyer, seller: !!a.seller || readSession().seller });
+export const homeOf = (role: Role) => (role === "seller" ? "/seller" : "/app");

@@ -12,7 +12,7 @@ type Step = { sel: string; title: string; text: string };
 const COMMON: Step[] = [
   { sel: "nav.nav", title: "Main menu", text: "Jump between the main screens from here. The highlighted button is where you are." },
   { sel: ".tab", title: "Filters for this screen", text: "Change what this screen shows: place, business, dates, search." },
-  { sel: ".fgAuth", title: "Your sign-in", text: "See if you are signed in, and sign in or out at any time." },
+  { sel: ".fgAuth, .fgAuthIcon", title: "Your sign-in", text: "See if you are signed in, and sign in or out at any time." },
   { sel: ".fgPills a[href='/app/need']", title: "Talk to Toli", text: "Say what you need in Tamil, English or both. Toli does the calling and bargaining." },
   { sel: ".fgBackBtn", title: "Back", text: "Go back to the previous step whenever you want." },
   { sel: ".fgChatFab", title: "Chat", text: "Ask Toli anything about this page by typing." },

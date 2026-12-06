@@ -206,15 +206,15 @@ export function Rail({ who, n }: { who: string; n?: number }) {
   const signed = sess[role] || (role === "buyer" && sess.seller && !loc.pathname.startsWith("/app"));
   return (
     <div className="rail fgRail" style={n ? { top: `max(clamp(300px, calc(100vh - 400px), 520px), ${railTop(n)}px)` } : undefined}>
-      {signed
-        ? <span className="fgMe" title={`Signed in as a ${sess.buyer && sess.seller ? "buyer and seller" : sess.seller ? "seller" : "buyer"}`}><img src={ph(who)} alt="Your profile (signed in)" style={{ width: 50, height: 50, borderRadius: "50%", objectFit: "cover" }} /><i aria-hidden="true" /></span>
-        : <Link className="rb fgSignIn" to={role === "seller" ? "/sell" : "/signin"} aria-label="Sign in" title="You are signed out. Sign in"><Ic n="user" s={19} /></Link>}
-      <button className="rb" type="button" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"} style={{ background: "var(--card)", position: "relative" }} onClick={() => openInbox("alerts")}>
-        <Ic n="bell" s={19} />{unread > 0 && <span style={{ position: "absolute", top: 10, right: 12, width: 9, height: 9, borderRadius: "50%", background: "var(--ac2)" }} />}
-      </button>
-      <span style={{ height: 14 }} />
-      <Link className="rb" to="/start/rules" aria-label="Settings" style={{ background: "var(--card)" }}><Ic n="gear" s={19} /></Link>
-      {signed && <button type="button" className="rb" aria-label="Sign out" title="Sign out" style={{ background: "var(--card)" }} onClick={signOut}><Ic n="logout" s={19} /></button>}
+      {signed && <>
+        <span className="fgMe" title={`Signed in as a ${sess.buyer && sess.seller ? "buyer and seller" : sess.seller ? "seller" : "buyer"}`}><img src={ph(who)} alt="Your profile (signed in)" style={{ width: 50, height: 50, borderRadius: "50%", objectFit: "cover" }} /><i aria-hidden="true" /></span>
+        <button className="rb" type="button" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"} style={{ background: "var(--card)", position: "relative" }} onClick={() => openInbox("alerts")}>
+          <Ic n="bell" s={19} />{unread > 0 && <span style={{ position: "absolute", top: 10, right: 12, width: 9, height: 9, borderRadius: "50%", background: "var(--ac2)" }} />}
+        </button>
+        <span style={{ height: 14 }} />
+        <Link className="rb" to="/start/rules" aria-label="Settings" style={{ background: "var(--card)" }}><Ic n="gear" s={19} /></Link>
+        <button type="button" className="rb" aria-label="Sign out" title="Sign out" style={{ background: "var(--card)" }} onClick={signOut}><Ic n="logout" s={19} /></button>
+      </>}
       <button type="button" className={`rb${dark ? " on" : ""}`} aria-label="Dark mode" aria-pressed={dark} style={dark ? undefined : { background: "var(--card)" }} onClick={() => setTheme("dark")}><Ic n="moon" s={19} /></button>
       <button type="button" className={`rb${dark ? "" : " on"}`} aria-label="Light mode" aria-pressed={!dark} style={dark ? { background: "var(--card)" } : undefined} onClick={() => setTheme("light")}><Ic n="sun" s={19} /></button>
     </div>
@@ -262,8 +262,10 @@ export function Dock({ items, active, who }: { items: NavItem[]; active: string;
         </button>
       </nav>
       <div className={`gl fgDockSheet${open ? " open" : ""}`} role="menu" aria-label="You">
-        <button type="button" role="menuitem" onClick={() => { openInbox("alerts"); setOpen(false); }}><span className="rb"><Ic n="bell" s={17} /></span>Alerts{unread > 0 && <em>{unread}</em>}</button>
-        <Link role="menuitem" to="/start/rules" onClick={() => setOpen(false)}><span className="rb"><Ic n="gear" s={17} /></span>Settings and rules</Link>
+        {signed && <>
+          <button type="button" role="menuitem" onClick={() => { openInbox("alerts"); setOpen(false); }}><span className="rb"><Ic n="bell" s={17} /></span>Alerts{unread > 0 && <em>{unread}</em>}</button>
+          <Link role="menuitem" to="/start/rules" onClick={() => setOpen(false)}><span className="rb"><Ic n="gear" s={17} /></span>Settings and rules</Link>
+        </>}
         {signed
           ? <button type="button" role="menuitem" onClick={() => { signOut(); setOpen(false); }}><span className="rb"><Ic n="logout" s={17} /></span>Sign out ({sess.buyer && sess.seller ? "buyer and seller" : sess.seller ? "seller" : "buyer"})</button>
           : <Link role="menuitem" to="/signin" onClick={() => setOpen(false)}><span className="rb"><Ic n="user" s={17} /></span>Sign in</Link>}
@@ -294,6 +296,29 @@ export function AuthPill({ home = false }: { home?: boolean }) {
       <span className="fgAuthWho">Signed in · <b>{who}</b></span>
       <button type="button" onClick={signOut}><Ic n="logout" s={16} w={2.2} />Sign out</button>
     </div>
+  );
+}
+/** Homepage: an icon-only account button beside Sell. Signed out → the "Do you have an account?" step. Signed in → a green dot and a small menu. */
+export function AuthIcon() {
+  const sess = useSession();
+  const [open, setOpen] = useState(false);
+  const signed = sess.buyer || sess.seller;
+  if (!signed) return <Link className="pill fgAuthIcon" to="/signin" aria-label="Sign in or register" title="Sign in or register"><Ic n="user" s={20} w={2.2} /></Link>;
+  const as = sess.buyer && sess.seller ? "buyer and seller" : sess.seller ? "seller" : "buyer";
+  return (
+    <>
+      <button type="button" className="pill fgAuthIcon on" aria-label={`Signed in as a ${as}`} title={`Signed in as a ${as}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Ic n="user" s={20} w={2.2} /><i className="fgAuthDot" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="fgAuthMenu" role="menu">
+          <span className="mt" style={{ fontSize: 13 }}>Signed in as a <b>{as}</b></span>
+          {sess.buyer && <Link role="menuitem" to="/app" onClick={() => setOpen(false)}>Open buyer app</Link>}
+          {sess.seller && <Link role="menuitem" to="/seller" onClick={() => setOpen(false)}>Open seller app</Link>}
+          <button type="button" role="menuitem" onClick={() => { signOut(); setOpen(false); }}><Ic n="logout" s={16} w={2.2} />Sign out</button>
+        </div>
+      )}
+    </>
   );
 }
 const firstNameOf = (n?: string) => (n || "").trim().split(/\s+/)[0] || "";
