@@ -15,6 +15,8 @@ type SR = {
 
 export const sttSupported = () => typeof window !== "undefined" && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
+/** Listen once. Stops by itself after a pause in speech (or after 15 s), so the recorder never hangs:
+ * onEnd always fires exactly once, even if the browser never sends its own end event. */
 export function listen(lang: string, onText: (text: string, final: boolean) => void, onEnd: () => void): () => void {
   const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   if (!Ctor) {
@@ -24,20 +26,30 @@ export function listen(lang: string, onText: (text: string, final: boolean) => v
   const rec: SR = new Ctor();
   rec.lang = lang;
   rec.interimResults = true;
-  rec.continuous = false;
+  rec.continuous = true;
+  let ended = false, heard = "", quiet = 0, hard = 0;
+  const finish = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(quiet); clearTimeout(hard);
+    try { rec.abort(); } catch { /* already stopped */ }
+    if (heard) onText(heard, true);
+    onEnd();
+  };
+  const stopSoon = (ms: number) => { clearTimeout(quiet); quiet = window.setTimeout(() => { try { rec.stop(); } catch { /* ignore */ } window.setTimeout(finish, 800); }, ms); };
   rec.onresult = (e: any) => {
     let text = "";
-    let final = false;
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      text += e.results[i][0].transcript;
-      if (e.results[i].isFinal) final = true;
-    }
-    onText(text.trim(), final);
+    for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
+    heard = text.trim();
+    onText(heard, false);
+    stopSoon(1800); // a short pause ends the turn
   };
-  rec.onend = onEnd;
-  rec.onerror = () => onEnd();
-  rec.start();
-  return () => rec.abort();
+  rec.onend = finish;
+  rec.onerror = finish;
+  hard = window.setTimeout(finish, 15000);
+  stopSoon(7000); // nothing said at all
+  try { rec.start(); } catch { finish(); }
+  return finish;
 }
 
 /** Live mic level 0..1 written into `ref.current`. Returns a stop function. */

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { desk, rs, TOOL_LABEL, unitRs, units, type Good, type Metrics } from "../../desk/api";
 import { goodOf, ME, useFg } from "../store";
 import { AI_NAV, Bar, Chip, Field, Grid, Head, Ic, Screen, Stat } from "../ui";
+import { readProfile, Sparkle } from "../kit";
 
 const t = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" });
 const kg = (n: number, unit = "kg") => `${Math.round(n).toLocaleString("en-IN")} ${units(unit, n)}`;
@@ -45,7 +46,7 @@ export function Agent() {
     <Screen ghost="Every Step, In The Open" photo="mkt3" gs={78} nav={AI_NAV} active="spark"
       tab={<><Field icon="spark" label="Model" value="Gemini (AI Studio)" caret={false} /><Field icon="shield" label="Money moves" value="Only by code + a person" caret={false} /><Field icon="file" label="State" value={state?.storage === "firestore" ? "Firestore" : "Local file"} caret={false} /></>}>
       <Grid cols="1.5fr 1fr">
-        <div className="card"><Head t="Live tool log" right={<span className="mt" style={{ fontSize: 13 }}>updates every few seconds</span>} /><Log /></div>
+        <div className="card"><Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={17} />Live tool log</span>} right={<span className="mt" style={{ fontSize: 13 }}>updates every few seconds</span>} /><Log /></div>
         <div>
           <div className="card" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
             <Stat v={log.length} l="Steps taken" /><Stat v={tools} l="Different tools" />
@@ -113,7 +114,7 @@ export function Prices() {
           })}
         </Grid>
       )}
-      <p className="fgNote" style={{ marginTop: 14 }}>Price bands are fictional and indicative for the prototype. Live mandi prices (Agmarknet) are the next data source.</p>
+      <p className="fgNote" style={{ marginTop: 14 }}>Price bands are indicative. Live mandi prices from Agmarknet are the next source.</p>
     </Screen>
   );
 }
@@ -146,10 +147,10 @@ export function Rules() {
   const ap = state?.approvals ?? [];
   return (
     <Screen ghost="Rules Before Money" photo="kitchen" gs={78} nav={AI_NAV} active="shield"
-      tab={<><Field icon="shield" label="Buyer" value="Annapoorna Mess" caret={false} /><Field icon="users" label="Approver" value="Senthil" caret={false} /></>}>
+      tab={<><Field icon="shield" label="Buyer" value={readProfile().business || "Annapoorna Mess"} caret={false} /><Field icon="users" label="Approver" value={readProfile().name || "Senthil"} caret={false} /></>}>
       <Grid cols="1fr 1.2fr">
         <div className="card">
-          <Head t="Annapoorna’s rules" right={<Link className="ac" to="/start/rules" style={{ fontWeight: 700, fontSize: 14 }}>Edit</Link>} />
+          <Head t="Buyer rules" right={<Link className="ac" to="/start/rules" style={{ fontWeight: 700, fontSize: 14 }}>Edit</Link>} />
           {([["Onion price cap", "₹31 / kg"], ["Tomato price cap", "₹26 / kg"], ["Advance to any seller", "Never"], ["Ask a person above", "₹1,00,000"], ["Payment", "Blocked, released on photo proof"]] as const).map(([a, b]) => (
             <p key={a} className="row sb" style={{ margin: 0, padding: "12px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}><span className="mt">{a}</span><b>{b}</b></p>
           ))}
@@ -182,7 +183,7 @@ export function Ops() {
     <Screen ghost="Toli Ops Desk" photo="mkt4" gs={78} nav={AI_NAV} active="phone"
       tab={<><Field icon="file" label="Orders" value={String(orders.length)} caret={false} /><Field icon="rupee" label="Pooled value" value={rs(Math.round(gmv))} caret={false} /><Field icon="alert" label="Waiting on a person" value={String(pending.length)} caret={false} /><Field icon="file" label="Data" value={state?.storage === "firestore" ? "Firestore · Mumbai" : "Local file"} caret={false} /></>}>
       <Grid cols="1.4fr 1fr">
-        <div className="card"><Head t="Everything the desk did" /><Log limit={80} compact /></div>
+        <div className="card"><Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={17} />Everything the desk did</span>} /><Log limit={80} compact /></div>
         <div>
           <div className="card">
             <Head t="Waiting on a person" />
@@ -198,10 +199,10 @@ export function Ops() {
             ))}
           </div>
           <div className="card" style={{ marginTop: 16 }}>
-            <Head t="Demo controls" />
+            <Head t="Desk controls" />
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
               <button className="btn2" disabled={busy || !state?.canUndo} onClick={() => run(() => tool("undo_last"), "Undone")}><Ic n="left" s={16} />Undo last step</button>
-              <button className="btn2" disabled={busy} onClick={() => { if (confirm("Reset the demo desk to its starting state?")) run(() => desk.reset(), "Desk reset"); }}>Reset demo</button>
+              <button className="btn2" disabled={busy} onClick={() => { if (confirm("Reset the desk to its starting state?")) run(() => desk.reset(), "Desk reset"); }}>Reset desk</button>
             </div>
             <p className="fgNote" style={{ marginTop: 12 }}>The earlier desk view is still at <Link className="ac" to="/legacy">/legacy</Link>.</p>
           </div>

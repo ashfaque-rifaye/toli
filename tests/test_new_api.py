@@ -28,3 +28,16 @@ def test_google_pay_test_block_commits_buyer():
 def test_usage_never_reveals_key_routing():
     body = c.get("/api/usage").json()
     assert "primary" not in body and "studio" not in str(body.get("mode"))
+
+
+def test_semantic_match_lands_on_the_right_item():
+    r = c.post("/api/ai/match", json={"text": "cooking oil tin"}).json()
+    assert r["matches"][0]["key"] == "oil"
+    r = c.post("/api/ai/match", json={"text": "vengayam"}).json()
+    assert r["matches"][0]["key"] == "onion"
+
+
+def test_market_check_mock_and_unknown():
+    r = c.get("/api/ai/market/onion")
+    assert r.status_code == 200 and r.json()["grounded"] is False
+    assert c.get("/api/ai/market/gold").status_code == 404

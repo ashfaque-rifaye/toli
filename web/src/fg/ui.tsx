@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { P, type IconName } from "./icons";
 import { useFg } from "./store";
+import { Inbox, openInbox, Orb, Sparkle, useAlerts, useProfile } from "./kit";
 
 // ---------------------------------------------------------------- photos (real, credited: public/art/fg/credits.json)
 const F = "/art/fg/";
@@ -88,11 +89,39 @@ export function Head({ t, right }: { t: ReactNode; right?: ReactNode }) {
   );
 }
 
-export function Field({ icon, label, value, caret = true }: { icon: IconName; label: ReactNode; value: ReactNode; caret?: boolean }) {
+/** A field in the notch tab. With options it opens a small glass menu; with `to` it is a link; with `onClick` a button.
+ * A caret only shows when the field really does something. */
+export function Field({ icon, label, value, caret = true, options, onPick, to, onClick, input }: {
+  icon: IconName; label: ReactNode; value: ReactNode; caret?: boolean; options?: string[]; onPick?: (v: string) => void; to?: string; onClick?: () => void;
+  input?: { placeholder: string; onSubmit: (v: string) => void };
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  const head = <span className="lbl row" style={{ gap: 5 }}><Ic n={icon} s={12} />{label}</span>;
+  const live = !!(options || to || onClick);
+  const body = <span className="row" style={{ gap: 16, fontSize: 16, fontWeight: 600 }}>{value}{caret && live && <Ic n="down" s={15} />}</span>;
+  if (input) return (
+    <form className="fgField" onSubmit={(e) => { e.preventDefault(); if (q.trim()) input.onSubmit(q.trim()); }} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      {head}<input className="fgFieldInput" value={q} onChange={(e) => setQ(e.target.value)} placeholder={input.placeholder} aria-label={typeof label === "string" ? label : "Search"} />
+    </form>
+  );
+  if (to) return <Link to={to} className="fgField" style={{ display: "flex", flexDirection: "column", gap: 3 }}>{head}{body}</Link>;
+  if (!options) return onClick
+    ? <button type="button" className="fgField" onClick={onClick} style={{ display: "flex", flexDirection: "column", gap: 3 }}>{head}{body}</button>
+    : <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>{head}{body}</span>;
   return (
-    <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <span className="lbl row" style={{ gap: 5 }}><Ic n={icon} s={12} />{label}</span>
-      <span className="row" style={{ gap: 16, fontSize: 16, fontWeight: 600 }}>{value}{caret && <Ic n="down" s={15} />}</span>
+    <span ref={box} className="fgField" style={{ position: "relative" }}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((v) => !v)} style={{ display: "flex", flexDirection: "column", gap: 3 }}>{head}{body}</button>
+      <span className={`gl fgMenu${open ? " on" : ""}`} role="listbox">
+        {options.map((o) => <button key={o} type="button" role="option" aria-selected={o === value} className={o === value ? "on" : ""} onClick={() => { onPick?.(o); setOpen(false); }}>{o}</button>)}
+      </span>
     </span>
   );
 }
@@ -155,13 +184,14 @@ export function Nav({ items, active }: { items: NavItem[]; active: string }) {
 }
 
 export function Rail({ who }: { who: string }) {
-  const { theme, setTheme, say } = useFg();
+  const { theme, setTheme } = useFg();
+  const { unread } = useAlerts();
   const dark = theme === "dark";
   return (
     <div className="rail fgRail">
       <img src={ph(who)} alt="Your profile" style={{ width: 50, height: 50, borderRadius: "50%", objectFit: "cover" }} />
-      <button className="rb" type="button" aria-label="Alerts" style={{ background: "var(--card)", position: "relative" }} onClick={() => say("No new alerts")}>
-        <Ic n="bell" s={19} /><span style={{ position: "absolute", top: 10, right: 12, width: 9, height: 9, borderRadius: "50%", background: "var(--ac2)" }} />
+      <button className="rb" type="button" aria-label={unread ? `Alerts, ${unread} new` : "Alerts"} style={{ background: "var(--card)", position: "relative" }} onClick={() => openInbox("alerts")}>
+        <Ic n="bell" s={19} />{unread > 0 && <span style={{ position: "absolute", top: 10, right: 12, width: 9, height: 9, borderRadius: "50%", background: "var(--ac2)" }} />}
       </button>
       <span style={{ height: 14 }} />
       <Link className="rb" to="/start/rules" aria-label="Settings" style={{ background: "var(--card)" }}><Ic n="gear" s={19} /></Link>
@@ -175,7 +205,8 @@ export function Rail({ who }: { who: string }) {
 // The rail's buttons (profile, alerts, settings, theme) fold into one avatar at the foot of the dock and open as a small glass sheet,
 // so nothing in the dock and the rail ever overlap. The frame's own menu and rail fade out while docked.
 export function Dock({ items, active, who }: { items: NavItem[]; active: string; who: string }) {
-  const { theme, setTheme, say } = useFg();
+  const { theme, setTheme } = useFg();
+  const { unread } = useAlerts();
   const [on, setOn] = useState(false), [open, setOpen] = useState(false), [x, setX] = useState(18);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -209,7 +240,7 @@ export function Dock({ items, active, who }: { items: NavItem[]; active: string;
         </button>
       </nav>
       <div className={`gl fgDockSheet${open ? " open" : ""}`} role="menu" aria-label="You">
-        <button type="button" role="menuitem" onClick={() => { say("No new alerts"); setOpen(false); }}><span className="rb"><Ic n="bell" s={17} /></span>Alerts<em>1</em></button>
+        <button type="button" role="menuitem" onClick={() => { openInbox("alerts"); setOpen(false); }}><span className="rb"><Ic n="bell" s={17} /></span>Alerts{unread > 0 && <em>{unread}</em>}</button>
         <Link role="menuitem" to="/start/rules" onClick={() => setOpen(false)}><span className="rb"><Ic n="gear" s={17} /></span>Settings and rules</Link>
         <div className="fgDockTheme" role="group" aria-label="Theme">
           <button type="button" className={dark ? "" : "on"} aria-pressed={!dark} onClick={() => setTheme("light")}><Ic n="sun" s={16} />Light</button>
@@ -227,7 +258,7 @@ function SidePills({ home = "/app" }: { home?: string }) {
       <Link className="pill" to={home} style={{ position: "absolute", left: 24, top: 14, zIndex: 4, padding: "0 22px 0 12px" }} aria-label="Toli home"><Logo size={38} /></Link>
       <Link className="pill" to="/app/need" style={{ position: "absolute", right: 24, top: 14, zIndex: 4, gap: 10, padding: "0 10px 0 22px" }}>
         <span className="fgTalkLabel">Talk to Toli</span>
-        <span className="orb" style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--ac2)", display: "grid", placeItems: "center", color: "#fff" }}><Ic n="mic" s={19} c="#fff" w={2} /></span>
+        <Orb size={42} />
       </Link>
     </div>
   );
@@ -239,7 +270,7 @@ export function BottomNav() {
     <nav aria-label="Main" className="fgBottomNav">
       {PHONE_NAV.map(([n, lab, to]) =>
         n === "mic" ? (
-          <Link key={to} to={to} className="fab" aria-label="Talk to Toli"><Ic n="mic" s={22} c="#fff" w={2.2} /></Link>
+          <Link key={to} to={to} className="fabOrb" aria-label="Talk to Toli"><Orb size={58} /></Link>
         ) : (
           <Link key={to} to={to} className={loc.pathname === to ? "on" : ""}><Ic n={n} s={21} />{lab}</Link>
         ),
@@ -261,14 +292,22 @@ export function Page({ photo, children, className = "" }: { photo: string; child
   );
 }
 
+const MARKET = new Set(["mkt3", "mkt4", "mkt6", "onion", "onionsacks", "veg", "vegshop", "tomato2", "tomato6", "spice", "banana", "biryani1", "biryani2"]);
+const ROLE_SCREENS: Record<string, string[]> = { "Housing society": ["apartment", "society", "truck1"], "Kirana shop": ["kirana", "tnagar", "truck2"], other: ["apartment", "tnagar", "truck1"] };
 /** A standard app screen (fg_core.app): framed photo that melts into the surface, pills, notch tab, nav, rail, ghost title. */
 export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV, active = "home", who = "kitchen", gs = 86, children, home }: {
   ghost: ReactNode; photo: string; pos?: string; tab?: ReactNode; nav?: NavItem[]; active?: string; who?: string; gs?: number; children: ReactNode; home?: string;
 }) {
+  // Buyer screens follow who is buying: a society or a shop does not see a vegetable market behind every screen.
+  const [prof] = useProfile();
+  const pool = ROLE_SCREENS[prof.role] ?? (prof.role && !(prof.role in ROLE_SCREENS) && prof.role !== "Restaurant or mess" ? ROLE_SCREENS.other : undefined);
+  if (nav === BUYER_NAV && pool && MARKET.has(photo)) { photo = pool[[...String(ghost)].reduce((a, c) => a + c.charCodeAt(0), 0) % pool.length]; pos = "center 55%"; }
+  const ai = nav === AI_NAV;
   return (
     <Page photo={photo}>
       <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px` }}>
         <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />
+        {ai && <span className="fgAiBadge" aria-hidden="true"><Sparkle s={14} />Built with Gemini and Google ADK</span>}
         <div className="fgMelt" aria-hidden="true" style={{ background: "linear-gradient(180deg,var(--m0) 0%,var(--m1) 30%,transparent 100%)" }} />
         <div className="fgFrost" aria-hidden="true" />
         <div className="fgTint" aria-hidden="true" />
@@ -277,6 +316,7 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
         <Nav items={nav} active={active} />
         <Rail who={who} />
         <Dock items={nav} active={active} who={who} />
+        <Inbox />
         <h1 className="ghost fgGhost">{ghost}</h1>
         <div className="pad fgContent">{children}</div>
       </main>

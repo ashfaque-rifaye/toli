@@ -141,3 +141,20 @@ def test_api_tools_approvals_and_agent():
     assert st["indicative"] and st["log"]
     reply = c.post("/api/desk/agent", json={"buyer": "annapoorna", "messages": [{"role": "user", "text": "Indha vaaram 200 kilo vengayam venum"}]}).json()
     assert reply["steps"][0]["tool"] == "find_or_create_pool"
+
+
+def test_google_pay_test_token_holds_the_order():
+    p = onion_pool()
+    ok("call_seller", pool_id=p, seller_id="murugan")
+    ok("counter_offer", pool_id=p, seller_id="murugan")
+    a = ok("request_approval", pool_id=p, seller_id="murugan")["approval"]
+    e.decide_approval(a["id"], True, "buyer")
+    o = ok("place_order", pool_id=p, seller_id="murugan")["order"]
+    c = TestClient(app)
+    assert c.post("/api/desk/pay/googlepay", json={"order_id": o["id"], "paymentData": {}}).status_code == 400
+    pd = {"paymentMethodData": {"tokenizationData": {"token": "examplePaymentMethodToken"}, "info": {"cardNetwork": "VISA", "cardDetails": "1111"}}}
+    r = c.post("/api/desk/pay/googlepay", json={"order_id": o["id"], "paymentData": pd})
+    assert r.status_code == 200
+    pay = e.snapshot()["orders"][o["id"]]["payment"] if isinstance(e.snapshot()["orders"], dict) else next(x for x in e.snapshot()["orders"] if x["id"] == o["id"])["payment"]
+    assert pay["status"] == "blocked" and pay["rail"].startswith("Google Pay (TEST)") and "1111" in pay["rail"]
+    assert c.post("/api/desk/pay/googlepay", json={"order_id": o["id"], "paymentData": pd}).status_code == 409

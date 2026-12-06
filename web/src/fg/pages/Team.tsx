@@ -5,6 +5,7 @@ import { adk, desk, rs, type AdkAgent, type AdkRun, type AdkStep, type AdkTeam }
 import type { IconName } from "../icons";
 import { useFg } from "../store";
 import { AI_NAV, Chip, Field, Grid, Head, Ic, Screen, Stat } from "../ui";
+import { readProfile, Sparkle } from "../kit";
 
 const ICON: Record<string, IconName> = { orchestrator: "route", fusion_agent: "users", caller_agent: "phone", deal_agent: "scale", human_agent: "shield",
   credit_agent: "wallet", pay_agent: "lock", vision_agent: "camera" };
@@ -98,7 +99,7 @@ export function Team() {
       tab={<><Field icon="route" label="Built with" value="Google ADK" caret={false} /><Field icon="globe" label="Agent to agent" value="A2A: Credit, Vision" caret={false} /><Field icon="shield" label="Guard" value="ToliGuard plugin" caret={false} /></>}>
       <Grid cols="1.55fr 1fr">
         <div className="card">
-          <Head t="The agent team" right={<span className="mt" style={{ fontSize: 13 }}>{team?.framework ?? "…"} · each agent has only its own tools</span>} />
+          <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={17} />The agent team</span>} right={<span className="mt" style={{ fontSize: 13 }}>{team?.framework ?? "…"} · each agent has only its own tools</span>} />
           {team && (
             <>
               <div style={{ maxWidth: 420, margin: "0 auto" }}><AgentCard a={team.agents[0]} live={activeAgent === "orchestrator"} used={used("orchestrator")} /></div>
@@ -111,7 +112,7 @@ export function Team() {
         </div>
         <div>
           <div className="card">
-            <Head t="Give the team a job" />
+            <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={17} />Give the team a job</span>} />
             <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
               <label style={{ flex: 1, minWidth: 140 }}><span className="lbl">Good</span>
                 <select value={good} onChange={(e) => setGood(e.target.value)} style={{ marginTop: 6, width: "100%" }}>
@@ -120,7 +121,7 @@ export function Team() {
               <label style={{ width: 120 }}><span className="lbl">Quantity</span><input type="number" min={1} value={qty} onChange={(e) => setQty(+e.target.value)} style={{ marginTop: 6 }} /></label>
             </div>
             <button className="btn" style={{ width: "100%", marginTop: 14 }} disabled={busy || !!live} onClick={() => act(() => adk.start(good, qty))}><Ic n="play" s={16} />Run the agent team</button>
-            <p className="fgNote" style={{ marginTop: 10 }}>For Annapoorna Mess. The team pools, calls, picks the deal and stops for a person when the rules say so.</p>
+            <p className="fgNote" style={{ marginTop: 10 }}>For {readProfile().business || "Annapoorna Mess"}. The team pools, calls, picks the deal and stops for a person when the rules say so.</p>
           </div>
           <div className="card" style={{ marginTop: 16 }}>
             <Head t="This run" right={<Chip cls={st[1]}>{st[0]}</Chip>} />
@@ -141,8 +142,8 @@ export function Team() {
                 <div className="card wnb" style={{ marginTop: 14, borderRadius: 20, padding: 16 }}>
                   <b>{pending.sellerName} · {rs(pending.total)}</b><p className="mt" style={{ margin: "4px 0 10px", fontSize: 13 }}>{pending.reason}</p>
                   <div className="row" style={{ gap: 8 }}>
-                    <button className="btn" style={{ height: 44 }} disabled={busy} onClick={() => act(async () => { await desk.decide(pending.id, true, "Senthil"); await refresh(); return adk.resume(run.id); })}>Approve as Senthil</button>
-                    <button className="btn2" style={{ height: 44 }} disabled={busy} onClick={() => act(async () => { await desk.decide(pending.id, false, "Senthil"); await refresh(); return adk.resume(run.id); })}>Reject</button>
+                    <button className="btn" style={{ height: 44 }} disabled={busy} onClick={() => act(async () => { await desk.decide(pending.id, true, readProfile().name || "Senthil"); await refresh(); return adk.resume(run.id); })}>Approve as Senthil</button>
+                    <button className="btn2" style={{ height: 44 }} disabled={busy} onClick={() => act(async () => { await desk.decide(pending.id, false, readProfile().name || "Senthil"); await refresh(); return adk.resume(run.id); })}>Reject</button>
                   </div>
                 </div>
               )}
@@ -158,7 +159,7 @@ export function Team() {
       </Grid>
 
       <div className="card" style={{ marginTop: 16 }}>
-        <Head t="What the agents did" right={<button className="chip" aria-pressed={showModel} onClick={() => setShowModel(!showModel)} style={showModel ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{showModel ? "Hide" : "Show"} model turns</button>} />
+        <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={17} />What the agents did</span>} right={<button className="chip" aria-pressed={showModel} onClick={() => setShowModel(!showModel)} style={showModel ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{showModel ? "Hide" : "Show"} model turns</button>} />
         {!steps.length && <p className="mt" style={{ margin: 0 }}>The trace appears here as the agents work: every hand-off, tool call, A2A hop and guard.</p>}
         <div className="fgScroll" style={{ maxHeight: 640 }}>{steps.map((s, i) => <StepRow key={i} s={s} showModel={showModel} />)}</div>
       </div>

@@ -159,7 +159,8 @@ function Hero({ active }: { active: string }) {
         <Link className="pill fgSidePill" to="/signin" style={{ left: 78 }}><Ic n="ul" s={18} c="var(--ac2)" w={2} /><span>Buy</span></Link>
         <Link className="pill fgSidePill" to="/seller" style={{ right: 78, justifyContent: "space-between" }}><span>Sell</span><Ic n="ur" s={18} c="var(--ac2)" w={2} /></Link>
       </div>
-      <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>} />)}</div>
+      <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>}
+        options={SLIDES.map((x) => `${x.tag}: ${x.tab[k][2]}`)} onPick={(o) => { setI(SLIDES.findIndex((x) => o.startsWith(x.tag + ":"))); setPaused(true); }} />)}</div>
       <Nav items={SITE_NAV} active={active} />
       <Rail who="kitchen" />
       <Dock items={SITE_NAV} active={active} who="kitchen" />
@@ -260,7 +261,7 @@ function Numbers() {
 
 function How() {
   const steps: [IconName, string, string, string][] = [
-    ["mic", "Say it", "Speak in the app or call: “150 kilo onion by Friday.” Gemini turns it into a clean order and reads it back.", "kitchen"],
+    ["chat", "Say it", "Speak in the app or call: “150 kilo onion by Friday.” Gemini turns it into a clean order and reads it back.", "kitchen"],
     ["users", "Pool", "Toli joins you with kitchens nearby buying the same thing, so you buy at wholesale volume.", "society"],
     ["phone", "Bargain", "Toli phones the wholesalers at Koyambedu and bargains in Tamil and English. Anything outside your rules waits for your yes.", "murugan"],
     ["camera", "Pay on proof", "Your share is blocked in your own bank. The seller is paid only after the delivery photo passes the checks.", "onion"]];

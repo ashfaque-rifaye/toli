@@ -28,6 +28,7 @@ from .negotiate import Negotiation, latest as latest_negotiation, negotiate as r
 from .desk import agent as desk_agent, engine as desk
 
 logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("toli")
 app = FastAPI(title="Toli", version="0.2.0")
 
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp", "application/pdf"}
@@ -186,6 +187,34 @@ async def agent_chat(body: AgentIn) -> AgentReply:
         raise _ai_error(e) from e
 
 
+# ---- Gemini Embedding match and Google Search grounded price check --------------------------------
+from . import semantic  # noqa: E402
+
+
+class MatchIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+
+@app.post("/api/ai/match", response_model=semantic.MatchResult)
+async def ai_match(body: MatchIn) -> semantic.MatchResult:
+    try:
+        return await semantic.match(body.text)
+    except Exception as e:  # noqa: BLE001
+        log.warning("semantic match failed: %s", e)
+        return semantic.MatchResult(text=body.text, matches=semantic._lexical(body.text)[:3], model="lexical (fallback)")
+
+
+@app.get("/api/ai/market/{good}", response_model=semantic.MarketCheck)
+async def ai_market(good: str, city: str = "Chennai") -> semantic.MarketCheck:
+    if good not in semantic.GOODS:
+        raise HTTPException(404, "Unknown item")
+    try:
+        return await semantic.market_check(good, city)
+    except Exception as e:  # noqa: BLE001
+        log.warning("market check failed: %s", e)
+        raise HTTPException(503, "Google Search is busy. Try again in a minute.") from e
+
+
 # ---- Catalogue & fair price (no upload, no model calls) ------------------------------------------
 
 
@@ -314,6 +343,25 @@ def desk_tool(name: str, body: DeskToolIn) -> dict:
         raise HTTPException(404, "Unknown tool")
     result, summary, ok = desk.run(name, body.args, actor="console")
     return {"ok": ok, "summary": summary, "result": result}
+
+
+class DeskGPayIn(BaseModel):
+    order_id: str
+    paymentData: dict  # Google Pay PaymentData from the TEST environment
+
+
+@app.post("/api/desk/pay/googlepay")
+def desk_googlepay(body: DeskGPayIn) -> dict:
+    """The buyer paid their share through Google Pay (TEST): check a token came back, then hold every share."""
+    pm = body.paymentData.get("paymentMethodData") or {}
+    if not (pm.get("tokenizationData") or {}).get("token"):
+        raise HTTPException(400, "Google Pay did not return a payment token")
+    info = pm.get("info") or {}
+    try:
+        r = desk.secure_payment_googlepay(body.order_id, str(info.get("cardNetwork") or ""), str(info.get("cardDetails") or ""))
+    except desk.ToolError as e:
+        raise HTTPException(409, str(e)) from e
+    return {"ok": True, "summary": "Held with Google Pay (TEST)", "result": r}
 
 
 @app.post("/api/desk/approvals/{approval_id}")

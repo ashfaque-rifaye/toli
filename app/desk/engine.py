@@ -389,7 +389,7 @@ def _policy_issues(p: dict, x: Seller, price: float) -> list[str]:
         b = BUYER_BY_ID[bid]
         cap = b.policy.max_unit_price.get(g.key)
         if cap is not None and price > cap:
-            issues.append(f"{inr(price)}/{g.unit} is above {b.person}'s limit of {inr(cap)}")
+            issues.append(f"{inr(price)}/{g.unit} is above your limit of {inr(cap)}")
         if x.terms not in b.policy.allowed_terms:
             issues.append(f"{x.name} wants 50% cash in advance; {b.person}'s policy allows only UPI Reserve Pay (pay on proof)")
         value = price * pool_qty(p)
@@ -422,6 +422,22 @@ def request_approval(pool_id: str, seller_id: str, reason: str = "") -> dict:
     _load()["approvals"][aid] = a
     p["approval"] = aid
     return {"approval": a, "message": f"Sent to {a['approver']} for a yes or no. Nothing is ordered until they decide."}
+
+
+def secure_payment_googlepay(order_id: str, network: str = "", details: str = "", by: str = "buyer") -> dict:
+    """Human only (the Google Pay button, never the model): Google Pay TEST returned a payment token, so the
+    order's shares are held exactly as with UPI Reserve Pay, with Google Pay recorded as the rail.
+    Production: send the token to the PSP as an authorisation hold, capture on proof."""
+    with _LOCK:
+        _load()
+        result = secure_payment(order_id)
+        o = _order(order_id)
+        card = " ".join(x for x in (network.title(), f"•••• {details}" if details else "") if x)
+        o["payment"]["rail"] = f"Google Pay (TEST){' · ' + card if card else ''}"
+        o["payment"]["shares"] = [{**sh, "mandate": sh["mandate"].replace("UPIRP-MOCK", "GPAY-TEST")} for sh in o["payment"]["shares"]]
+        _log("secure_payment", {"order_id": order_id, "rail": "google_pay_test"}, f"Held with Google Pay (TEST) by {by}", 0, True, actor="human")
+        _save()
+        return result
 
 
 def decide_approval(approval_id: str, approve: bool, by: str = "buyer") -> dict:

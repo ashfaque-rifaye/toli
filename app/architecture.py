@@ -38,6 +38,8 @@ COMPONENTS = [
     ("model_reasoning", "ai", "Gemini 3.8 Flash", "Reasoning and function calling over the desk tools.", "app/gemini.py, app/desk/agent.py", "built", True),
     ("model_fast", "ai", "Gemini 3.5 Flash-Lite", "High-volume steps: parsing orders, short replies.", "app/gemini.py", "built", True),
     ("vision", "ai", "Vision proof", "Gemini reads the delivery photo; code compares it with the order before money moves.", "app/desk/proof.py", "built", True),
+    ("embedding", "ai", "Gemini Embedding", "Matches what a buyer types in their own words (\"vengayam\", \"cooking oil tin\") to the right pool.", "app/semantic.py, /api/ai/match", "built", True),
+    ("search", "ai", "Grounding with Google Search", "Checks today's public price for an item and shows the sources next to the pool price.", "app/semantic.py, /api/ai/market", "built", True),
     ("router", "ai", "Model router", "Free AI Studio key first, Vertex AI on limits, a daily cap on billed calls, every call traced.", "app/gemini.py, /api/usage", "built", True),
 
     ("orchestrator", "agents", "Orchestrator", "Reads the request and hands each step to the right agent.", "app/adk/team.py", "built", True),
@@ -53,15 +55,17 @@ COMPONENTS = [
     ("engine", "trust", "Desk engine", "Price caps, terms, the approval gate, payment hold and release. The model never sets a price.", "app/desk/engine.py", "built", False),
     ("approval", "trust", "Human approval", "Anything outside the buyer's rules waits for a person's yes or no.", "/api/desk/approvals/{id}", "built", False),
     ("upi", "trust", "UPI Reserve Pay", "Each buyer's share is blocked in their own bank, released on proof.", "secure_payment / release_payment", "mocked", False),
+    ("gpay", "trust", "Google Pay (TEST)", "Google Pay API for the web in the TEST environment: a real Google Pay sheet, a test token, the order held until proof.", "web/src/components/GooglePay.tsx, /api/desk/pay/googlepay", "built", True),
     ("pooling", "trust", "Pooling and fair price", "Groups buyers by goods, area and date; computes the big-buyer price.", "app/pools.py, app/fairprice.py", "built", False),
 
     ("cloud_run", "cloud", "Cloud Run", "The service, asia-south1 (Mumbai). 2 vCPU, 2 GiB, one warm instance, its own service account.", "Dockerfile", "live", True),
     ("firestore", "cloud", "Firestore", "Pools, orders, approvals, calls, agent runs, audit. Native mode, asia-south1.", "app/desk/persist.py", "live", True),
     ("storage", "cloud", "Cloud Storage", "Delivery photos in a private bucket.", "app/desk/photos.py", "live", True),
     ("secrets", "cloud", "Secret Manager", "Gemini and phone keys; nothing in the code or the image.", "Cloud Run settings", "live", True),
-    ("vertex", "cloud", "Vertex AI", "Billed fallback for Gemini, with a daily cap and labels per purpose.", "app/gemini.py", "live", True),
+    ("vertex", "cloud", "Vertex AI", "Fallback for Gemini on the project's Google Cloud credits, with a daily cap and labels per purpose.", "app/gemini.py", "live", True),
     ("logging", "cloud", "Cloud Logging", "Service logs and errors.", "Cloud Run", "live", True),
 
+    ("maps", "cloud", "Google Maps embed", "The pool's delivery area on a Google map. Keyless embed today; Maps JavaScript and Places need an API key.", "web/src/fg/pages/Buyer.tsx", "built", True),
     ("audit", "ops", "Audit and analytics", "Who visited when, device, every action, the journey funnel. Phones and IPs masked; no outside analytics.", "app/audit.py, /ops/audit", "built", False),
     ("desk_ops", "ops", "Ops desk", "Approvals, undo and reset for demos.", "/ops", "built", False),
     ("model_armor", "ops", "Model Armor and eval gates", "Screening prompts and answers, and gates before a model change ships.", "", "planned", True),
@@ -95,6 +99,8 @@ def _checks() -> dict[str, dict]:
         "model_reasoning": {"ok": u["mode"] == "live", "note": u["models"]["reasoning"]},
         "model_fast": {"ok": u["mode"] == "live", "note": u["models"]["fast"]},
         "phone_line": {"ok": bool(ph["providers"]), "note": " then ".join(ph["providers"]) if ph["providers"] else "no provider keys in this copy"},
+        "embedding": {"ok": u["mode"] == "live", "note": "gemini-embedding-001, 768 dims"},
+        "search": {"ok": u["mode"] == "live", "note": "google_search tool on " + u["models"]["reasoning"]},
         "gemini_live": {"ok": True, "note": ph["liveModels"][0] if ph.get("liveModels") else config.MODEL_LIVE},
     }
 

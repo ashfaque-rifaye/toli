@@ -83,9 +83,17 @@ export const audit = {
     req<AuditEvent[]>(`/api/audit/events?${new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]))}`),
 };
 
+export type AiMatch = { text: string; matches: { key: string; name: string; score: number }[]; model: string };
+export type MarketCheck = { good: string; answer: string; sources: { title: string; url: string }[]; queries: string[]; model: string; grounded: boolean };
+export const ai = {
+  match: (text: string) => req<AiMatch>("/api/ai/match", post({ text })),
+  market: (good: string) => req<MarketCheck>(`/api/ai/market/${encodeURIComponent(good)}`),
+};
+
 export const desk = {
   state: () => req<DeskState>("/api/desk"),
   tool: (name: string, args: Record<string, unknown> = {}) => req<ToolResult>(`/api/desk/tools/${name}`, post({ args })),
+  gpay: (order_id: string, paymentData: unknown) => req<{ ok: boolean; summary: string }>("/api/desk/pay/googlepay", post({ order_id, paymentData })),
   decide: (id: string, approve: boolean, by: string) => req<Approval>(`/api/desk/approvals/${encodeURIComponent(id)}`, post({ approve, by })),
   chat: (buyer: string, messages: { role: string; text: string }[]) => req<DeskReply>("/api/desk/agent", post({ buyer, messages })),
   reset: () => req<{ ok: boolean }>("/api/desk/reset", { method: "POST" }),

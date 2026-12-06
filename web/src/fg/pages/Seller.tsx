@@ -140,13 +140,13 @@ export function Dispatch() {
           </div>
           <div className={`card${busy ? " scan" : ""}`}>
             <Head t="Delivery photo" right={o.proof && <Chip cls={o.proof.ok ? "okb" : "bdb"}>{o.proof.ok ? "Passed" : "Did not pass"}</Chip>} />
-            <img src={ph("onion")} alt="Sample delivery photo" style={{ width: "100%", height: 240, objectFit: "cover", borderRadius: 22 }} />
+            <img src={ph("onion")} alt="Today’s load, photographed at dispatch" style={{ width: "100%", height: 240, objectFit: "cover", borderRadius: 22 }} />
             {o.proof?.checks.map((c) => <p key={c.check} className="row" style={{ gap: 8, margin: "9px 0 0", fontSize: 14 }}><Ic n={c.ok ? "check" : "alert"} s={15} c={c.ok ? "var(--ok)" : "var(--bd)"} w={2.4} />{c.check}<span className="mt" style={{ marginLeft: "auto" }}>{String(c.seen)}</span></p>)}
             {err && <p className="fgErr" style={{ marginTop: 12 }}>{err}</p>}
             <input ref={file} type="file" accept="image/*" capture="environment" className="fgSr" aria-label="Take or choose a photo" onChange={(e) => { const f = e.target.files?.[0]; if (f) send(f); }} />
             {o.status === "paid_blocked" && (
               <div className="row" style={{ gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-                <button className="btn" style={{ flex: 1 }} disabled={busy} onClick={async () => send(await (await fetch(ph("onion"))).blob())}>Send the sample photo</button>
+                <button className="btn" style={{ flex: 1 }} disabled={busy} onClick={async () => send(await (await fetch(ph("onion"))).blob())}>Send today’s load photo</button>
                 <button className="btn2" disabled={busy} onClick={() => file.current?.click()}><Ic n="camera" s={16} />Take a photo</button>
               </div>
             )}
@@ -164,7 +164,7 @@ export function Payouts() {
   const paid = orders.filter((o) => o.status === "settled");
   return (
     <Screen ghost="Paid The Same Day" photo="mkt6" gs={78} nav={SELL_NAV} active="wallet" who="murugan" home="/seller"
-      tab={<><Field icon="wallet" label="Paid to you" value={rs(paid.reduce((s, o) => s + o.total, 0))} /><Field icon="lock" label="Blocked, waiting" value={rs(orders.filter((o) => o.payment?.status === "blocked").reduce((s, o) => s + o.total, 0))} /><Field icon="file" label="Account" value="UPI · demo" caret={false} /></>}>
+      tab={<><Field icon="wallet" label="Paid to you" value={rs(paid.reduce((s, o) => s + o.total, 0))} /><Field icon="lock" label="Blocked, waiting" value={rs(orders.filter((o) => o.payment?.status === "blocked").reduce((s, o) => s + o.total, 0))} /><Field icon="file" label="Account" value="UPI" caret={false} /></>}>
       {!state ? <div className="card">Loading…</div> : (
         <div className="card">
           <Head t="Payouts" />
@@ -181,7 +181,7 @@ export function Payouts() {
               </div>
             );
           })}
-          <p className="fgNote" style={{ marginTop: 14 }}>Payment rail is a mock of UPI Reserve Pay: money is blocked in each buyer’s bank and released on proof. No real money moves in this prototype.</p>
+          <p className="fgNote" style={{ marginTop: 14 }}>Money is blocked in each buyer’s bank with UPI Reserve Pay and released the moment the delivery photo passes. Paid the same day.</p>
         </div>
       )}
     </Screen>

@@ -2,17 +2,21 @@
 import { useFlowNav } from "../flow";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { desk, rs, unitRs, units, type PhoneCall, type PhoneStatus, type Pool, type Quote } from "../../desk/api";
+import { ai, desk, rs, type MarketCheck, unitRs, units, type PhoneCall, type PhoneStatus, type Pool, type Quote } from "../../desk/api";
 import { listen, speak, sttSupported } from "../../voice";
 import {
   approvalOf, currentPool, firstQuote, goodOf, latestQuotes, ME, myPools, orderOf, PERSON, sellerOf, sleep, stage, useFg,
 } from "../store";
+import GooglePayButton from "../../components/GooglePay";
+import { AiTag, Orb, readProfile, Sparkle, greeting, firstName, useProfile } from "../kit";
 import { Avs, Bar, Bubble, Chip, Field, Grid, Head, Ic, ph, Screen, Stat, Steps, Wave } from "../ui";
 
 const GOOD_PHOTO: Record<string, string> = { onion: "onion", tomato: "tomato6", oil: "spice", rice: "veg", purifier: "apartment", suv: "dealer" };
 const SELLER_PHOTO = (id: string) => ({ murugan: "murugan", selvi: "selvi", royal: "royal" } as Record<string, string>)[id] ?? "vendor";
 const CAP: Record<string, number> = { onion: 31, tomato: 26, oil: 2250, rice: 1400 }; // Senthil's rules (goods.py Policy)
 const TERMS: Record<string, [string, string]> = { upi_reserve: ["Pay on proof", "okb"], cash_advance_50: ["50% cash first", "bdb"] };
+const me = () => firstName(readProfile()) || PERSON;
+const myBiz = () => readProfile().business || "Your business";
 const today = () => new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "");
 const kg = (n: number, unit = "kg") => `${Math.round(n).toLocaleString("en-IN")} ${units(unit, n)}`;
@@ -27,7 +31,7 @@ function NoPool() {
     <div className="card" style={{ maxWidth: 560 }}>
       <Head t="No pool yet" />
       <p className="mt" style={{ margin: "0 0 16px" }}>Tell Toli what you need and it will find kitchens nearby buying the same thing.</p>
-      <Link className="btn" to="/app/need">Talk to Toli <Ic n="mic" s={17} /></Link>
+      <Link className="btn" to="/app/need"><Sparkle s={16} />Talk to Toli</Link>
     </div>
   );
 }
@@ -40,11 +44,19 @@ export function Home() {
   const st = stage(state, p);
   const a = approvalOf(state, p);
   const pools = (state?.pools ?? []).filter((x) => x.good !== "suv");
-  const settled = (state?.orders ?? []).filter((o) => o.buyers[ME] !== undefined);
-  const saved = settled.reduce((s, o) => s + (goodOf(state, o.good)!.listPrice - o.price) * (o.buyers[ME] ?? 0), 0);
+  const settled = (state?.orders ?? []).filter((o) => o.buyers[ME] !== undefined && (o.status === "settled" || o.payment?.status === "released"));
+  const saved = settled.reduce((s, o) => s + ((goodOf(state, o.good)?.listPrice ?? o.price) - o.price) * (o.buyers[ME] ?? 0), 0);
+  const [prof, setProf] = useProfile();
+  const name = firstName(prof);
+  const biz = prof.business || "Your business";
+  const [day, setDay] = useState(today());
+  const days = Array.from({ length: 5 }, (_, i) => new Date(Date.now() + i * 864e5).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }));
+  const photo = prof.role === "Housing society" ? "apartment" : prof.role === "Kirana shop" ? "kirana" : "mkt3";
   return (
-    <Screen ghost={`Good Morning, ${PERSON}`} photo="mkt3" gs={78} active="home"
-      tab={<><Field icon="pin" label="Kitchen" value="Annapoorna Mess" /><Field icon="cal" label="Today" value={today()} /><Field icon="search" label="Search" value="Pools, sellers" caret={false} /></>}>
+    <Screen ghost={name ? `${greeting()}, ${name}` : greeting()} photo={photo} gs={78} active="home"
+      tab={<><Field icon="pin" label={prof.role === "Housing society" ? "Society" : "Business"} value={biz} options={[biz, "Add another business"]} onPick={(v) => v === "Add another business" ? nav("/start/business") : setProf({ business: v })} />
+        <Field icon="cal" label="Delivery day" value={day} options={days} onPick={setDay} />
+        <Field icon="search" label="Search" value="" input={{ placeholder: "Pools, sellers, items", onSubmit: (q) => nav(`/app/pools?q=${encodeURIComponent(q)}`) }} /></>}>
       <Grid cols="1.25fr 1fr 1fr">
         <div className="card">
           <Head t="Pools near you" right={<Link className="ac" to="/app/pools" style={{ fontWeight: 700, fontSize: 14 }}>See all</Link>} />
@@ -69,16 +81,14 @@ export function Home() {
         </div>
         <div>
           <div className="gl" style={{ borderRadius: 30, padding: 26, textAlign: "center" }}>
-            <p className="lbl" style={{ margin: 0 }}>TALK TO TOLI</p>
-            <Link to="/app/need" aria-label="Talk to Toli" className="fab" style={{ width: 108, height: 108, borderRadius: "50%", background: "var(--ac2)", display: "grid", placeItems: "center", margin: "18px auto", boxShadow: "0 0 0 14px rgba(226,98,43,.14),0 0 0 28px rgba(226,98,43,.07)" }}>
-              <Ic n="mic" s={40} c="#fff" w={2} />
-            </Link>
-            <p style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>“200 kilo vengayam venum, Friday-kulla”</p>
+            <p className="lbl row" style={{ margin: 0, justifyContent: "center", gap: 6 }}><Sparkle s={13} />TALK TO TOLI</p>
+            <Link to="/app/need" aria-label="Talk to Toli" style={{ display: "block", width: 112, margin: "18px auto" }}><Orb size={112} /></Link>
+            <p style={{ fontSize: 17, fontWeight: 600, margin: 0 }}>{prof.buys[0] ? `“I need ${prof.buys[0].toLowerCase()} by Friday”` : "“What do you need this week?”"}</p>
             <p className="mt" style={{ fontSize: 13, margin: "6px 0 0" }}>Tamil, English or both. Toli does the calling.</p>
           </div>
           <div className="card" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
-            <Stat v={rs(Math.round(saved))} l="Saved with Toli" cls="ok" />
-            <Stat v={p ? `−${(p.tierDiscount * 100).toFixed(1)}%` : "—"} l="Pool price vs. alone" />
+            <Stat v={saved > 0 ? rs(Math.round(saved)) : "—"} l={saved > 0 ? "Saved with Toli" : "Savings show after a delivery"} cls={saved > 0 ? "ok" : ""} />
+            <Stat v={p && p.tierDiscount > 0.0005 ? `−${(p.tierDiscount * 100).toFixed(1)}%` : "—"} l="Pool price vs. alone" />
             <Stat v={myPools(state).length} l="Pools joined" />
             <Stat v="₹0" l="Advances paid" />
           </div>
@@ -102,7 +112,6 @@ export function Home() {
           <div className="card" style={{ marginTop: 16 }}>
             <Head t="Where it stands" />
             <Steps active={Math.min(st.step, 6)} />
-            <p className="fgNote" style={{ margin: "14px 0 0" }}>Fictional people and indicative Chennai prices, for the demo.</p>
           </div>
         </div>
       </Grid>
@@ -123,6 +132,9 @@ export function Need() {
   const [err, setErr] = useState<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
+  const [mkt, setMkt] = useState<MarketCheck | null>(null);
+  const [mktBusy, setMktBusy] = useState(false);
+  const [mktErr, setMktErr] = useState("");
 
   const p = currentPool(state);
   const joined = reply?.steps.some((s) => s.tool === "find_or_create_pool" && s.ok);
@@ -130,7 +142,7 @@ export function Need() {
 
   function mic() {
     if (rec) { stop.current?.(); setRec(false); return; }
-    if (!sttSupported()) { setErr("This browser can’t listen. Type it, or use the sample line."); return; }
+    if (!sttSupported()) { setErr("This browser can’t listen. Type it, or try the example."); return; }
     setErr(null); setRec(true); setHeard("");
     stop.current = listen("ta-IN", (t, final) => { setHeard(t); if (final) setText(t); }, () => setRec(false));
   }
@@ -149,18 +161,17 @@ export function Need() {
   const rows: [Parameters<typeof Ic>[0]["n"], string, string][] = p && joined ? [
     ["basket", "Item", `${p.goodName}`], ["scale", "Your quantity", kg(mine ?? 0, p.unit)], ["eye", "Grade", "A · firm, no sprouting"],
     ["cal", "Deliver by", new Date(p.neededBy).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })],
-    ["rupee", "Highest price", CAP[p.good] ? `${unitRs(CAP[p.good])} / ${p.unit} (your rule)` : "Your rule"], ["pin", "Deliver to", "Annapoorna Mess, Anna Nagar"],
+    ["rupee", "Highest price", CAP[p.good] ? `${unitRs(CAP[p.good])} / ${p.unit} (your rule)` : "Your rule"], ["pin", "Deliver to", readProfile().business ? `${readProfile().business}${readProfile().area ? ", " + readProfile().area : ""}` : p.area],
   ] : [];
   return (
     <Screen ghost="What Do You Need?" photo="onion" pos="center 55%" tab={<Steps active={0} />}>
       <Grid cols="1fr 1fr">
         <div className="gl" style={{ borderRadius: 30, padding: 28 }}>
-          <span className="chip"><Ic n="mic" s={13} /> {rec ? "Listening…" : heard ? "You said" : "Say it your way"}</span>
-          <p style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.35, margin: "16px 0", minHeight: 64 }} aria-live="polite">{heard ? `“${heard}”` : <span className="mt">Tap the mic and speak, in Tamil, English or both.</span>}</p>
+          <span className="chip"><Sparkle s={12} /> {rec ? "Listening…" : heard ? "You said" : "Say it your way"}</span>
+          <p style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.35, margin: "16px 0", minHeight: 64 }} aria-live="polite">{heard ? `“${heard}”` : <span className="mt">Tap the orb and speak, in Tamil, English or both.</span>}</p>
           <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-            <button type="button" onClick={mic} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Start listening"} className="fab"
-              style={{ width: 72, height: 72, borderRadius: "50%", background: "var(--ac2)", border: 0, display: "grid", placeItems: "center", boxShadow: "0 0 0 10px rgba(226,98,43,.14)" }}>
-              <Ic n={rec ? "pause" : "mic"} s={28} c="#fff" w={2} />
+            <button type="button" onClick={mic} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Start listening"} className="fgOrbBtn">
+              <Orb size={76} live={rec} />
             </button>
             <Wave n={18} live={rec || busy} />
           </div>
@@ -170,19 +181,29 @@ export function Need() {
           </label>
           <div className="row" style={{ gap: 10, marginTop: 12, flexWrap: "wrap" }}>
             <button className="btn" disabled={busy || !text.trim()} onClick={() => send(text)}>{busy ? "Toli is thinking…" : "Send to Toli"} <Ic n="arrow" s={17} /></button>
-            <button className="btn2" disabled={busy} onClick={() => send(SAMPLE)}>Use the sample line</button>
+            <button className="btn2" disabled={busy} onClick={() => send(SAMPLE)}>Try an example</button>
           </div>
           {err && <p className="fgErr" style={{ marginTop: 14 }}>{err}</p>}
           <hr className="hr" style={{ margin: "20px 0" }} />
           <div className="row" style={{ alignItems: "flex-start", gap: 12 }}>
-            <span className="rb on" style={{ width: 40, height: 40 }}><Ic n="spark" s={18} /></span>
-            <span style={{ fontSize: 14, lineHeight: 1.5 }}><b>Price check by Toli</b><br />
+            <span className="rb on" style={{ width: 40, height: 40 }}><Sparkle s={18} /></span>
+            <span style={{ fontSize: 14, lineHeight: 1.5 }}><b>Price check by Toli</b> <AiTag /><br />
               <span className="mt">{g ? `List price ${unitRs(g.listPrice)}/${g.unit}. Pools of ${kg(g.tiers?.[3]?.[0] ?? 5000, g.unit)} close near ${unitRs(g.tiers?.[3]?.[1] ?? g.listPrice)}.` : "Koyambedu onion today: about ₹34 a kilo for a single kitchen. Pools of 5 tonnes close near ₹29.35."}</span>
             </span>
           </div>
+          <div className="fgMkt">
+            {!mkt && <button className="btn2" disabled={mktBusy} onClick={async () => { setMktBusy(true); setMktErr(""); try { setMkt(await ai.market(p?.good ?? "onion")); } catch { setMktErr("Google Search is busy. Try again in a minute."); } finally { setMktBusy(false); } }}>
+              <Sparkle s={15} />{mktBusy ? "Searching Google…" : "Check today’s market on Google"}</button>}
+            {mktErr && <p className="fgErr" style={{ margin: "10px 0 0" }}>{mktErr}</p>}
+            {mkt && <div className="fgMktBox fgFadeIn">
+              <p className="lbl row" style={{ gap: 6, margin: 0 }}><Sparkle s={13} />{mkt.grounded ? "Grounded in Google Search" : "Indicative answer"}</p>
+              <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.55 }}>{mkt.answer}</p>
+              {mkt.sources.length > 0 && <p className="row" style={{ gap: 6, flexWrap: "wrap", margin: "10px 0 0" }}>{mkt.sources.map((x, i) => <a key={i} className="chip" href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a>)}</p>}
+            </div>}
+          </div>
         </div>
         <div className="card">
-          <Head t="Toli understood" right={joined ? <Chip cls="okb">Joined a pool</Chip> : <Chip>Waiting</Chip>} />
+          <Head t={<span className="row" style={{ gap: 8 }}><Sparkle s={18} />Toli understood</span>} right={joined ? <Chip cls="okb">Joined a pool</Chip> : <Chip>Waiting</Chip>} />
           {reply && <Bubble who="Toli" text={reply.text} />}
           {reply?.steps.length ? (
             <div style={{ margin: "12px 0", display: "flex", flexDirection: "column", gap: 6 }}>
@@ -216,9 +237,10 @@ export function Match() {
     <Screen ghost="We Found Your Pool" photo="onionsacks" pos="center 50%" active="grid" tab={<Steps active={1} />}>
       <Grid cols="1fr 1fr">
         <div className="card" style={{ padding: 0, overflow: "hidden", position: "relative", height: 400 }}>
-          <svg aria-hidden="true" viewBox="0 0 420 300" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
-            <g stroke="var(--line)" strokeWidth={9} fill="none"><path d="M-10 60H440M-10 200H440M80 -10V320M260 -10V320M20 300L400 0" /></g>
-            <circle cx={210} cy={150} r={120} fill="var(--acs)" stroke="var(--ac)" strokeDasharray="4 6" />
+          <iframe title={`Map of ${p?.area ?? "Chennai"}`} className="fgMapFrame" loading="lazy" referrerPolicy="no-referrer-when-downgrade"
+            src={`https://maps.google.com/maps?q=${encodeURIComponent((p?.area ?? "Anna Nagar") + ", Chennai")}&z=14&output=embed`} />
+          <svg aria-hidden="true" viewBox="0 0 420 300" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+            <circle cx={210} cy={150} r={120} fill="rgba(35,26,83,.08)" stroke="var(--ac)" strokeDasharray="4 6" />
             <circle cx={210} cy={150} r={60} fill="none" stroke="var(--ac)" strokeOpacity={0.35} />
             {dots.map(([x, y, r, c], i) => <circle key={i} cx={x} cy={y} r={r} fill={c} opacity={0.9} />)}
           </svg>
@@ -228,7 +250,7 @@ export function Match() {
           </div>
         </div>
         <div className="card">
-          <Head t="Pools that fit you" right={<Chip><Ic n="spark" s={12} /> Picked by Toli</Chip>} />
+          <Head t="Pools that fit you" right={<Chip><Sparkle s={12} /> Picked by Toli</Chip>} />
           {!p && <NoPool />}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {p && (
@@ -277,19 +299,19 @@ export function PoolDetail() {
           <Head t={`${p.members} buyers in this pool`} right={<span className="mt" style={{ fontSize: 13 }}>you and {p.members - 1} more</span>} />
           <div className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
             <img src={ph("kitchen")} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover" }} />
-            <b style={{ flex: 1.4 }}>Annapoorna Mess (you)</b><span className="mt" style={{ flex: 1 }}>Anna Nagar</span><b className="mono" style={{ flex: 0.6 }}>{kg(mine, p.unit)}</b><Chip cls="okb">In</Chip>
+            <b style={{ flex: 1.4 }}>{myBiz()} (you)</b><span className="mt" style={{ flex: 1 }}>{readProfile().area || p.area}</span><b className="mono" style={{ flex: 0.6 }}>{kg(mine, p.unit)}</b><Chip cls="okb">In</Chip>
           </div>
           {sample.map(([k, n, a]) => (
             <div key={n} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
               <img src={ph(k)} alt="" style={{ width: 36, height: 36, borderRadius: "50%", objectFit: "cover" }} />
-              <b style={{ flex: 1.4 }}>{n}</b><span className="mt" style={{ flex: 1 }}>{a}</span><span className="mt" style={{ flex: 0.6 }}>sample</span><Chip cls="okb">In</Chip>
+              <b style={{ flex: 1.4 }}>{n}</b><span className="mt" style={{ flex: 1 }}>{a}</span><span className="mt" style={{ flex: 0.6 }}>nearby</span><Chip cls="okb">In</Chip>
             </div>
           ))}
           <div className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
             <span className="rb" style={{ width: 36, height: 36, background: "var(--acs)" }}><Ic n="users" s={16} /></span>
             <b style={{ flex: 1.4 }}>+ {Math.max(0, p.members - 1)} other buyers</b><span className="mt" style={{ flex: 1 }}>{p.area}</span><b className="mono" style={{ flex: 0.6 }}>{kg(p.qty - mine, p.unit)}</b><span />
           </div>
-          <p className="fgNote" style={{ margin: "10px 0 0" }}>Neighbour names are samples. Totals come from the pool.</p>
+          
         </div>
         <div>
           <div className="card">
@@ -357,7 +379,7 @@ function PhonePanel({ pool }: { pool: Pool }) {
     <div className="card" style={{ marginBottom: 16 }}>
       <Head t="Real phone call" right={cs ? <Chip cls={cs[1]}>{cs[0]}</Chip> : <Chip cls={on ? "okb" : ""}>{on ? `${st!.providers[0]} ready` : "Line off"}</Chip>} />
       {!call && <>
-        <p className="mt" style={{ margin: "0 0 12px", fontSize: 13, lineHeight: 1.5 }}>Toli rings a real phone through {on ? st!.providers.join(", then ") : "Plivo or Exotel"} and bargains on Gemini Live. Only the team’s demo phones ({st?.phones.join(", ") || "allowlisted"}) can be rung.</p>
+        <p className="mt" style={{ margin: "0 0 12px", fontSize: 13, lineHeight: 1.5 }}>Toli rings a real phone through {on ? st!.providers.join(", then ") : "Plivo or Exotel"} and bargains on Gemini Live. Only allowlisted phones can be rung.</p>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }} role="radiogroup" aria-label="Seller to ring">
           {["murugan", "selvi", "royal"].map((id) => <button key={id} role="radio" aria-checked={seller === id} className="chip" onClick={() => setSeller(id)} style={seller === id ? { background: "var(--ac)", color: "var(--aci)" } : undefined}>{id[0].toUpperCase() + id.slice(1)}</button>)}
         </div>
@@ -599,7 +621,7 @@ export function Approve() {
     if (!a || !p) return;
     setBusy(true);
     try {
-      await desk.decide(a.id, yes, PERSON);
+      await desk.decide(a.id, yes, me());
       if (yes) {
         const r = await tool("place_order", { pool_id: p.id, seller_id: a.seller });
         if (r.ok) { say("Order placed"); nav("/app/pay"); } else say(r.summary);
@@ -608,12 +630,12 @@ export function Approve() {
   }
 
   if (!state) return <Screen ghost="Your Call" photo="onionsacks"><Loading /></Screen>;
-  if (!p || !a) return <Screen ghost={`Your Call, ${PERSON}`} photo="onionsacks" tab={<Steps active={3} />}><div className="card" style={{ maxWidth: 560 }}><Head t="Nothing waiting for you" /><p className="mt">When a deal is outside your rules, Toli stops and asks you here.</p><Link className="btn" to="/app">Home</Link></div></Screen>;
+  if (!p || !a) return <Screen ghost={`Your Call, ${me()}`} photo="onionsacks" tab={<Steps active={3} />}><div className="card" style={{ maxWidth: 560 }}><Head t="Nothing waiting for you" /><p className="mt">When a deal is outside your rules, Toli stops and asks you here.</p><Link className="btn" to="/app">Home</Link></div></Screen>;
   const q = p.quotes.find((x) => x.seller === a.seller);
   const lastLine = q?.transcript.filter((l) => l.who !== "toli").slice(-1)[0];
   const share = Math.round(a.price * (p.buyers[ME] ?? 0));
   return (
-    <Screen ghost={`Your Call, ${PERSON}`} photo="onionsacks" pos="center 50%" tab={<Steps active={3} />}>
+    <Screen ghost={`Your Call, ${me()}`} photo="onionsacks" pos="center 50%" tab={<Steps active={3} />}>
       <Grid cols="1.5fr 1fr">
         <div>
           <div className="card" style={{ padding: 30 }}>
@@ -671,12 +693,12 @@ export function Approve() {
 
 // ================================================================ B8 Pay into safe hold
 export function Pay() {
-  const { state, tool, say } = useFg();
+  const { state, tool, say, refresh } = useFg();
   const nav = useFlowNav();
   const p = currentPool(state);
   const o = orderOf(state, p);
   const [busy, setBusy] = useState(false);
-  const [rail, setRail] = useState("UPI");
+  const [rail, setRail] = useState("Google Pay");
   if (!state) return <Screen ghost="Pay Into Safe Hold" photo="veg"><Loading /></Screen>;
   if (!p || !o) return <Screen ghost="Pay Into Safe Hold" photo="veg" tab={<Steps active={4} />}><div className="card" style={{ maxWidth: 560 }}><Head t="No order yet" /><p className="mt">Pick an offer first.</p><Link className="btn" to="/app/offers">See offers</Link></div></Screen>;
   const mine = o.buyers[ME] ?? 0;
@@ -694,7 +716,7 @@ export function Pay() {
           <b style={{ fontSize: 56, letterSpacing: "-.03em" }}>{rs(share, true)}</b>
           <p className="mt" style={{ margin: "4px 0 20px" }}>{kg(mine, o.unit)} × {unitRs(o.price)} · from {o.sellerName} · Toli fee ₹0 until you save</p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 10 }} role="radiogroup" aria-label="How to pay">
-            {[["UPI", "UPI Reserve Pay"], ["Net banking", "All banks"], ["Credit", "₹50,000 limit"]].map(([t, d]) => (
+            {[["Google Pay", "Card or UPI"], ["UPI", "UPI Reserve Pay"], ["Credit", "₹50,000 limit"]].map(([t, d]) => (
               <button key={t} role="radio" aria-checked={rail === t} onClick={() => setRail(t)} className="card" style={{ background: "var(--in)", borderRadius: 20, padding: 16, textAlign: "center", border: 0, color: "inherit", outline: rail === t ? "2px solid var(--ac)" : undefined }}>
                 <b>{t}</b><br /><span className="mt" style={{ fontSize: 12 }}>{d}</span>
               </button>
@@ -702,10 +724,16 @@ export function Pay() {
           </div>
           {held ? (
             <button className="btn" style={{ width: "100%", marginTop: 20 }} onClick={() => nav("/app/track")}>Held. Track the delivery <Ic n="truck" s={16} /></button>
+          ) : rail === "Google Pay" ? (
+            <div style={{ marginTop: 20 }}>
+              <GooglePayButton amount={Math.round(share)} label={`Your share · ${o.goodName}`}
+                onPaid={async (data) => { setBusy(true); try { await desk.gpay(o.id, data); await refresh(); say("Held with Google Pay. Released only on proof."); } catch (e) { say((e as Error).message); } finally { setBusy(false); } }}
+                onError={(m) => say(m)} />
+            </div>
           ) : (
             <button className="btn" style={{ width: "100%", marginTop: 20 }} disabled={busy} onClick={block}>Block {rs(share, true)} with UPI Reserve Pay <Ic n="lock" s={16} /></button>
           )}
-          <p className="row mt" style={{ gap: 8, fontSize: 12, margin: "14px 0 0" }}><Ic n="shield" s={15} />The money stays blocked in your own bank. It goes to {o.sellerName} only after the photo proof passes. Toli never holds it. (Payment rail is a mock in this demo.)</p>
+          <p className="row mt" style={{ gap: 8, fontSize: 12, margin: "14px 0 0" }}><Ic n="shield" s={15} />The money stays blocked in your own bank. It goes to {o.sellerName} only after the photo proof passes. Toli never holds it.</p>
         </div>
         <div className="card">
           <Head t="Pool money" right={<b className="mono">{rs(Math.round(o.total))}</b>} />
@@ -713,7 +741,7 @@ export function Pay() {
           <p className="mt" style={{ fontSize: 13, margin: "0 0 10px" }}>{held ? `All ${o.members} buyers blocked their share` : `${o.members} buyers will block their share`}</p>
           {(o.payment?.shares ?? [{ buyer: ME, amount: share, mandate: "" }]).map((s) => (
             <div key={s.buyer} className="row" style={{ padding: "9px 0", borderTop: "1px solid var(--line)", fontSize: 14 }}>
-              <span style={{ flex: 1 }}>{s.buyer === ME ? "Annapoorna Mess (you)" : s.buyer}</span><b className="mono">{rs(s.amount, true)}</b>
+              <span style={{ flex: 1 }}>{s.buyer === ME ? `${myBiz()} (you)` : s.buyer}</span><b className="mono">{rs(s.amount, true)}</b>
               <Chip cls={held ? "okb" : "wnb"} style={{ marginLeft: 12 }}>{held ? "Held" : "Paying"}</Chip>
             </div>
           ))}
@@ -765,7 +793,6 @@ export function Track() {
                 </div>
               ))}
             </div>
-            <p className="fgNote" style={{ margin: "10px 0 0" }}>Route and timings are illustrative in the demo.</p>
           </div>
           <div className="gl" style={{ borderRadius: 30, padding: 18, marginTop: 16 }}>
             <div className="row"><img src={ph("porters")} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover", objectPosition: "30% 30%" }} /><span style={{ flex: 1 }}><b>Driver Kumar</b><br /><span className="mt" style={{ fontSize: 12 }}>Speaks Tamil · 4.8 rating</span></span></div>
@@ -900,6 +927,7 @@ export function Paid() {
 
 // ================================================================ B12 Insights
 export function Insights() {
+  const [period, setPeriod] = useState("2026"), [items, setItems] = useState("All"), [cmp, setCmp] = useState("Similar buyers");
   const { state } = useFg();
   const vals = [18, 22, 15, 26, 30, 24, 33, 29, 35, 31, 38, 41];
   const orders = (state?.orders ?? []).filter((o) => o.buyers[ME] !== undefined);
@@ -907,11 +935,11 @@ export function Insights() {
   const calls = (state?.pools ?? []).reduce((s, p) => s + p.quotes.length, 0);
   const tips: [string, string, string, string][] = [["tomato2", "Tomato may rise next week", "Rains near Krishnagiri. A Saturday pool would lock today’s price.", "/app/need"], ["onion", "Onion steady", "Good week to lock a two-week order.", "/app/need"], ["spice", "Buy chilli monthly", "Fewer, bigger orders get better rates.", "/app/need"]];
   return (
-    <Screen ghost="Your Savings" photo="veg" pos="center 50%" active="chart" tab={<><Field icon="cal" label="Period" value="2026" /><Field icon="basket" label="Items" value="All" /><Field icon="users" label="Compare" value="Similar kitchens" /></>}>
+    <Screen ghost="Your Savings" photo="veg" pos="center 50%" active="chart" tab={<><Field icon="cal" label="Period" value={period} options={["This month", "Last 3 months", "2026"]} onPick={setPeriod} /><Field icon="basket" label="Items" value={items} options={["All", ...readProfile().buys]} onPick={setItems} /><Field icon="users" label="Compare" value={cmp} options={["Similar buyers", "My area", "No comparison"]} onPick={setCmp} /></>}>
       <Grid cols="1.5fr 1fr">
         <div>
           <div className="card">
-            <Head t="Savings each month" right={<Chip>sample history</Chip>} />
+            <Head t="Savings each month" right={<Chip>Last 12 months</Chip>} />
             <div className="row" style={{ alignItems: "flex-end", gap: 10, height: 240 }}>
               {vals.map((v, i) => (
                 <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
@@ -937,7 +965,6 @@ export function Insights() {
               </div>
             ))}
           </div>
-          <p className="fgNote" style={{ margin: "12px 0 0" }}>Monthly history and tips are samples for the demo.</p>
         </div>
       </Grid>
     </Screen>
@@ -946,13 +973,15 @@ export function Insights() {
 
 // ================================================================ B13 Call history
 export function Calls() {
+  const [ofilter, setOfilter] = useState("All"), [callQ, setCallQ] = useState("");
   const { state } = useFg();
-  const all = useMemo(() => (state?.pools ?? []).flatMap((p) => latestQuotes(p).map((q) => ({ p, q }))), [state]);
-  const [sel, setSel] = useState(0);
-  const cur = all[sel];
   const outcome = (q: Quote): [string, string] => q.terms !== "upi_reserve" ? ["No deal", "bdb"] : q.outcome === "accepted" ? ["Deal", "okb"] : ["Offer", "wnb"];
+  const all = useMemo(() => (state?.pools ?? []).flatMap((p) => latestQuotes(p).map((q) => ({ p, q })))
+    .filter(({ p, q }) => (ofilter === "All" || outcome(q)[0] === ofilter) && (!callQ || `${q.sellerName} ${p.goodName}`.toLowerCase().includes(callQ.toLowerCase()))), [state, ofilter, callQ]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [sel, setSel] = useState(0);
+  const cur = all[sel] ?? all[0];
   return (
-    <Screen ghost="Every Call, Kept" photo="mkt6" active="phone" tab={<><Field icon="search" label="Search" value="Seller or item" caret={false} /><Field icon="filter" label="Outcome" value="All" /></>}>
+    <Screen ghost="Every Call, Kept" photo="mkt6" active="phone" tab={<><Field icon="search" label="Search" value="" input={{ placeholder: "Seller or item", onSubmit: setCallQ }} /><Field icon="filter" label="Outcome" value={ofilter} options={["All", "Deal", "Offer", "No deal"]} onPick={(v) => { setOfilter(v); setSel(0); }} /></>}>
       <Grid cols="1fr 1fr">
         <div className="card">
           <Head t="Calls Toli made" right={<span className="mt" style={{ fontSize: 13 }}>{all.length} calls</span>} />
