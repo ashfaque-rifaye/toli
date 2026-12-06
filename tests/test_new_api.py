@@ -45,7 +45,7 @@ def test_market_check_mock_and_unknown():
 
 def test_voice_onboarding_collects_profile_turn_by_turn():
     prof, msgs = {}, []
-    answers = ["I am Senthil", "I run a mess", "Annapoorna Mess", "Anna Nagar, Chennai", "Onion and rice, 150 kg a week",
+    answers = ["I am Senthil", "Anna Nagar, Chennai", "Onion and rice, 150 kg a week",
                "Back gate, 12 2nd Avenue, Anna Nagar", "Every day before 6 am", "31", "Quality first, then price", "50000"]
     r = c.post("/api/onboard/turn", json={"messages": [], "profile": {}}).json()
     assert "AI" in r["reply"] and not r["done"]
@@ -58,7 +58,7 @@ def test_voice_onboarding_collects_profile_turn_by_turn():
                                          "caps": h["caps"], "approveAbove": h["approve_above"],
                                          "deliverTo": h["deliver_to"], "deliverWhen": h["deliver_when"], "priorities": h["priorities"]}.items() if v})
         msgs.append({"role": "toli", "text": r["reply"]})
-    assert r["done"] and prof["name"] == "Senthil" and prof["role"] == "Restaurant or mess" and prof["buys"][0] == "Onion"
+    assert r["done"] and prof["name"] == "Senthil" and not prof.get("role") and prof["buys"][0] == "Onion"
     assert prof["caps"][0]["price"] == 31 and prof["approveAbove"] == 50000
     assert "Back gate" in prof["deliverTo"] and "6 am" in prof["deliverWhen"]
     assert prof["priorities"] == ["Quality and grade", "Lowest price"]

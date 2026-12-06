@@ -147,7 +147,6 @@ export function TalkOnboard() {
         <p className="lbl row" style={{ gap: 6, margin: "0 0 10px" }}><Sparkle s={12} />WHAT TOLI HAS SO FAR</p>
         <div className="fgKnowGrid">
           <F k="name" label="Name" v={prof.name} />
-          <F k="role" label="Buying for" v={prof.role} />
           <F k="business" label="Place" v={prof.business} />
           <F k="area" label={place && prof.area === placeLabel(place) ? "Area · detected" : "Area"} v={prof.area} />
           <F k="buys" label="Item (one for now)" v={prof.buys[0] ?? ""} />
@@ -178,7 +177,7 @@ export function ReviewOnboard() {
   const suggestions = (ROLE_ITEMS[roleKey] ?? ROLE_ITEMS.other).filter((x) => !p.buys.some((b) => b.toLowerCase() === x.toLowerCase())).slice(0, 6);
   // a business name is needed only for a business; a family buying a car can go ahead without one
   const needsBiz = /restaurant|mess|kirana|shop|society|office|hotel|caterer|school|hospital|bakery/i.test(p.role);
-  const missing = [!p.name.trim() && "your name", !p.role.trim() && "who you buy for", needsBiz && !p.business.trim() && "the business name",
+  const missing = [!p.name.trim() && "your name", needsBiz && !p.business.trim() && "the business name",
     !p.deliverTo.trim() && "where to deliver", !p.deliverWhen.trim() && "when to deliver"].filter(Boolean) as string[];
   const ok = missing.length === 0;
   return (
@@ -186,10 +185,7 @@ export function ReviewOnboard() {
       <H2 t={`${p.name ? p.name.split(" ")[0] + ", is" : "Is"} this right?`} s={<>Everything below came from your chat with Toli <Sparkle s={13} />. Tap any field to change it.</>} />
       <div className="fgReview">
         <label><span className="lbl">Your name</span><input value={p.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        <label><span className="lbl">Buying for</span>
-          <input list="fgRoles" value={p.role} onChange={(e) => set({ role: e.target.value })} />
-          <datalist id="fgRoles">{ROLES.map(([, t]) => <option key={t} value={t} />)}</datalist></label>
-        <label><span className="lbl">{p.role === "Housing society" ? "Society name" : "Business name"}</span><input value={p.business} onChange={(e) => set({ business: e.target.value })} /></label>
+        {needsBiz && <label><span className="lbl">{p.role === "Housing society" ? "Society name" : "Business name"}</span><input value={p.business} onChange={(e) => set({ business: e.target.value })} /></label>}
         <label><span className="lbl">Area</span><input value={p.area} onChange={(e) => set({ area: e.target.value })} /></label>
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">What you’re looking for</span><textarea rows={2} value={p.looking} onChange={(e) => set({ looking: e.target.value })} /></label>
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">Deliver to (address or landmark, which gate)</span><input value={p.deliverTo} onChange={(e) => set({ deliverTo: e.target.value })} placeholder="e.g. Back gate, 12 2nd Avenue, Anna Nagar" /></label>

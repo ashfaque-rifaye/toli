@@ -60,7 +60,7 @@ class TurnIn(BaseModel):
 
 SYSTEM = """You are Toli, a friendly AI buying assistant, meeting a new buyer for the first time by voice.
 Have a relaxed, casual chat (like a helpful shopkeeper friend) and learn, one question at a time, in this order:
-1. their name; 2. who they buy for (a restaurant or mess, a kirana shop, a housing society, an office, a family buying a car or another big purchase, or something else);
+1. their name; 2. what they want to buy. Never ask who they buy for or whether they are a business: anyone can buy, for themselves or anyone else. Only if they themselves say it is for a business or society, note that and its name;
 3. the business or society name and its area; 4. what they buy most, and roughly how much and how often;
 5. WHERE exactly goods should be dropped (address or landmark, which gate, who receives) and WHEN they must arrive
 (days and time window: a mess needs vegetables before cooking starts, a society may want weekend mornings);
@@ -152,8 +152,7 @@ async def _not_done_until_complete(out, schema, prompt: str, profile: dict, miss
 def _missing(p: dict) -> str | None:
     if not p.get("name"):
         return "name"
-    if not p.get("role"):
-        return "role"
+    # who they buy for is optional: anyone can buy for themselves; only a business also gives its name
     if not p.get("business") and _BIZ_ROLE.search(str(p.get("role", ""))):
         return "business"  # only a business or society has a name to give; a family buying a car does not
     if not p.get("area"):
@@ -177,7 +176,7 @@ _ASK = {
     "name": "Hello, I am Toli, an AI that helps you buy together with others nearby. What should I call you?",
     "role": "Nice to meet you, {name}! Who do you buy for: a restaurant or mess, a kirana shop, a housing society, or something else?",
     "business": "Lovely. What is the name of your place?",
-    "area": "And which area is it in?",
+    "area": "Which area are you in?",
     "buys": "What do you buy most, and roughly how much in a week?",
     "deliver_to": "Where exactly should the goods be dropped? Tell me the address or a landmark, and which gate.",
     "deliver_when": "And what time must it reach you, and on which days?",

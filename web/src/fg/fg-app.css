@@ -850,3 +850,8 @@ html:has(.fg) { scroll-behavior: smooth; }
 .fg.fg .fgAuthMenu { position: absolute !important; left: auto !important; width: 240px; border: 1px solid var(--glb); background: color-mix(in srgb, var(--s) 90%, transparent); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 18px 40px -18px rgba(20, 14, 70, .5); }
 .fg.fg .fgAuthMenu { background: rgba(252, 251, 255, .9); }
 .fg[data-theme="dark"] .fgAuthMenu, [data-theme="dark"] .fg .fgAuthMenu { background: rgba(24, 21, 38, .9) !important; }
+
+/* smaller intro: the logo film at about 60% of the screen */
+.fgSplash video{width:min(60vw,106vh)}
+.fgSplashTag{bottom:calc(50% - min(16.8vw,9.3vh) - 52px);font-size:clamp(16px,1.8vw,24px)}
+.fgSplash.still{background-size:60% auto}
