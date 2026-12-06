@@ -306,6 +306,7 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
   return (
     <Page photo={photo}>
       <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px` }}>
+        <img className="fgAura" src={ph(photo)} alt="" aria-hidden="true" decoding="async" />
         <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />
         {ai && <span className="fgAiBadge" aria-hidden="true"><Sparkle s={14} />Built with Gemini and Google ADK</span>}
         <div className="fgMelt" aria-hidden="true" style={{ background: "linear-gradient(180deg,var(--m0) 0%,var(--m1) 30%,transparent 100%)" }} />

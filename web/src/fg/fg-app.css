@@ -637,3 +637,13 @@ html:has(.fg) { scroll-behavior: smooth; }
   .fg.fg .fgGhost { z-index: 2; }
   .fg.fg .fgContent { position: relative; z-index: 2; }
 }
+/* Glass dropdowns float above the page (the generic .gl{position:relative} had pulled them into the flow,
+   stretching every header field and pushing its text out of the tab) */
+.fg .gl.fgMenu:not(.nav) { position: absolute; }
+/* Frosted all the way down: the screen's own photo continues under the content as a deep, colour-rich blur,
+   so every glass card frosts over real colour (as in the reference), not over a flat surface */
+.fg .fgAura { position: absolute; left: -8%; right: -8%; top: 30%; bottom: -6%; width: 116%; height: 76%; object-fit: cover; pointer-events: none; z-index: 0;
+  filter: blur(70px) saturate(1.7) brightness(1.05); opacity: .55; transform: scaleY(-1); }
+.fg[data-theme="dark"] .fgAura { opacity: .38; filter: blur(70px) saturate(1.5) brightness(.8); }
+.fg .fgFrame { isolation: isolate; }
+@media (max-width: 900px) { .fg .fgAura { top: 22%; height: 84%; filter: blur(50px) saturate(1.7); } }
