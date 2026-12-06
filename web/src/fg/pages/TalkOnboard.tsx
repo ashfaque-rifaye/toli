@@ -29,12 +29,10 @@ function merge(p: Profile, h: OnboardHeard): Partial<Profile> {
   if (h.business) out.business = h.business;
   if (h.area) out.area = h.area;
   const looking = h.looking || h.volume;
-  if (looking) out.looking = p.looking && !p.looking.includes(looking) ? `${p.looking}; ${looking}` : looking;
-  if (h.buys?.length) {
-    const seen = new Set(p.buys.map((b) => b.toLowerCase()));
-    const add = h.buys.map((b) => b.trim()).filter((b) => b && !seen.has(b.toLowerCase()) && seen.add(b.toLowerCase()));
-    out.buys = [...p.buys, ...add.map((b) => b[0].toUpperCase() + b.slice(1))];
-  }
+  if (looking) out.looking = looking; // one item: what they want now replaces, never piles up
+  // One item per buyer for now: Toli only sends a new item after the buyer confirms the switch, and it replaces the old one.
+  const item = h.buys?.map((b) => b.trim()).find(Boolean);
+  if (item) out.buys = [item[0].toUpperCase() + item.slice(1)];
   if (h.langs?.length) out.langs = [...new Set([...p.langs, ...h.langs])];
   if (h.caps?.length) out.caps = { ...p.caps, ...Object.fromEntries(h.caps.map((c) => [c.item.toLowerCase(), { price: c.price, unit: c.unit || "kg" }])) };
   if (h.approve_above > 0) out.approveAbove = h.approve_above;
@@ -85,7 +83,8 @@ export function TalkOnboard() {
       setBusy(false);
       setVoiceContext(r.reply);
       await speak(r.reply, voiceLang(r.reply));
-      if (alive.current && !r.done && handsFreeRef.current && canListen) mic();
+      // a short gap after Toli stops talking, so the mic never records the tail of Toli's own voice as the buyer's words
+      if (alive.current && !r.done && handsFreeRef.current && canListen) window.setTimeout(() => { if (alive.current) mic(); }, 450);
     } catch {
       if (!alive.current) return;
       setBusy(false);
@@ -133,9 +132,10 @@ export function TalkOnboard() {
         <button type="button" className="fgOrbBtn" onClick={mic} disabled={!canListen || busy || done} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Talk"}><Orb size={78} live={rec} /></button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ fontSize: 15 }}>{done ? "All set. Check your details." : rec ? "Listening… pause when you’re done" : busy ? "Toli is thinking…" : canListen ? "Tap the lens and answer" : "Type your answer below"}</b>
-          <label className="row mt" style={{ gap: 8, fontSize: 12.5, marginTop: 6, cursor: "pointer" }}>
+          {done && <button type="button" className="btn" style={{ marginTop: 10, width: "100%" }} onClick={() => { stop.current?.(); stopSpeaking(); nav("/start/review"); }}>Check my details <Ic n="arrow" s={17} /></button>}
+          {!done && <label className="row mt" style={{ gap: 8, fontSize: 12.5, marginTop: 6, cursor: "pointer" }}>
             <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} style={{ width: 16, height: 16 }} /> Hands-free: listen after Toli speaks
-          </label>
+          </label>}
         </div>
       </div>
       <form className="row" style={{ gap: 8, marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); send(typed); }}>
@@ -150,7 +150,7 @@ export function TalkOnboard() {
           <F k="role" label="Buying for" v={prof.role} />
           <F k="business" label="Place" v={prof.business} />
           <F k="area" label={place && prof.area === placeLabel(place) ? "Area · detected" : "Area"} v={prof.area} />
-          <F k="buys" label="Buys" v={prof.buys.length ? prof.buys.join(", ") : ""} />
+          <F k="buys" label="Item (one for now)" v={prof.buys[0] ?? ""} />
           <F k="deliverTo" label="Deliver to" v={prof.deliverTo} />
           <F k="deliverWhen" label="Deliver when" v={prof.deliverWhen} />
           <F k="caps" label="Price limits" v={caps.length ? caps.map(([i, c]) => `${i} ≤ ₹${c.price}/${c.unit}`).join(", ") : ""} />
@@ -159,7 +159,7 @@ export function TalkOnboard() {
           <F k="langs" label="Speaks" v={prof.langs.join(", ")} />
         </div>
       </div>
-      <button className="btn" style={{ width: "100%", marginTop: 16 }} disabled={!prof.name || !prof.role} onClick={() => { stop.current?.(); stopSpeaking(); nav("/start/review"); }}>
+      <button className="btn" style={{ width: "100%", marginTop: 16 }} disabled={!prof.name && !done} onClick={() => { stop.current?.(); stopSpeaking(); nav("/start/review"); }}>
         {done ? "Check my details" : "Review what Toli heard"} <Ic n="arrow" s={17} />
       </button>
       <button type="button" className="ac" onClick={() => nav("/start/you")} style={{ display: "block", margin: "14px auto 0", background: "none", border: 0, font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>Prefer tapping? Use the step-by-step form</button>
@@ -176,7 +176,11 @@ export function ReviewOnboard() {
   const roleKey = ROLES.find(([, t]) => t === p.role)?.[1] ?? "";
   const caps = Object.entries(p.caps);
   const suggestions = (ROLE_ITEMS[roleKey] ?? ROLE_ITEMS.other).filter((x) => !p.buys.some((b) => b.toLowerCase() === x.toLowerCase())).slice(0, 6);
-  const ok = p.name.trim() && p.role.trim() && p.business.trim() && p.deliverTo.trim() && p.deliverWhen.trim();
+  // a business name is needed only for a business; a family buying a car can go ahead without one
+  const needsBiz = /restaurant|mess|kirana|shop|society|office|hotel|caterer|school|hospital|bakery/i.test(p.role);
+  const missing = [!p.name.trim() && "your name", !p.role.trim() && "who you buy for", needsBiz && !p.business.trim() && "the business name",
+    !p.deliverTo.trim() && "where to deliver", !p.deliverWhen.trim() && "when to deliver"].filter(Boolean) as string[];
+  const ok = missing.length === 0;
   return (
     <Auth photo={photoFor([p.buys.join(" "), p.business, p.role].join(" ")) ?? ROLE_PHOTO[roleKey] ?? "apartment"} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN if you want it on bills. Change any of this later." step={3} steps={STEPS} back="/start/talk" quote={QUOTES[roleKey]}>
       <H2 t={`${p.name ? p.name.split(" ")[0] + ", is" : "Is"} this right?`} s={<>Everything below came from your chat with Toli <Sparkle s={13} />. Tap any field to change it.</>} />
@@ -192,12 +196,12 @@ export function ReviewOnboard() {
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">Deliver when (days and time)</span><input value={p.deliverWhen} onChange={(e) => set({ deliverWhen: e.target.value })} placeholder="e.g. Every day before 6 am" /></label>
         <label style={{ gridColumn: "1 / -1" }}><span className="lbl">GSTIN (optional, typed only)</span><input value={p.gstin} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} placeholder="33ABCDE1234F1Z5" maxLength={15} /></label>
       </div>
-      <p className="lbl" style={{ margin: "20px 0 8px" }}>WHAT YOU BUY</p>
+      <p className="lbl" style={{ margin: "20px 0 8px" }}>WHAT YOU WANT TO BUY (ONE ITEM; PICK ANOTHER TO SWITCH)</p>
       <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
         {p.buys.map((b) => <button key={b} type="button" className="chip" aria-pressed="true" style={{ background: "var(--ac)", color: "var(--aci)" }} onClick={() => set({ buys: p.buys.filter((x) => x !== b) })}>{b} <Ic n="x" s={11} w={3} /></button>)}
-        {suggestions.map((b) => <button key={b} type="button" className="chip" onClick={() => set({ buys: [...p.buys, b] })}><Ic n="plus" s={11} w={3} />{b}</button>)}
+        {suggestions.map((b) => <button key={b} type="button" className="chip" onClick={() => set({ buys: [b] })}><Ic n="plus" s={11} w={3} />{b}</button>)}
       </div>
-      <form className="row" style={{ gap: 8, marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); const t = extra.trim(); if (t && !p.buys.includes(t)) set({ buys: [...p.buys, t] }); setExtra(""); }}>
+      <form className="row" style={{ gap: 8, marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); const t = extra.trim(); if (t) set({ buys: [t] }); setExtra(""); }}>
         <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Add another item" aria-label="Add another item" />
         <button className="btn2" style={{ flex: "none", minHeight: 50 }} disabled={!extra.trim()}><Ic n="plus" s={16} />Add</button>
       </form>
@@ -222,6 +226,7 @@ export function ReviewOnboard() {
         <span className="fgMoney">₹<input type="number" min={0} step={500} value={p.approveAbove} onChange={(e) => set({ approveAbove: Math.max(0, +e.target.value) })} aria-label="Ask me before orders above, in rupees" /></span>
       </div>
       <div className="fgCapRow" style={{ marginTop: 8 }}><span style={{ flex: 1, fontWeight: 700 }}>Advance to a seller</span><b className="ac mono">₹0, always</b></div>
+      {!ok && <p className="mt" role="status" style={{ fontSize: 14, margin: "18px 0 0" }}>Still needed: {missing.join(", ")}.</p>}
       <button className="btn" style={{ width: "100%", marginTop: 22 }} disabled={!ok} onClick={() => { save(p); nav("/app"); }}>Looks right, start buying <Ic n="arrow" s={17} /></button>
       <button type="button" className="btn2" style={{ width: "100%", marginTop: 10 }} onClick={() => { save(p); nav("/start/talk"); }}>Talk to Toli again</button>
     </Auth>

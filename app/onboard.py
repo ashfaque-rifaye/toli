@@ -30,7 +30,7 @@ class Heard(BaseModel):
     business: str = Field("", description="Business, shop or society name")
     area: str = Field("", description="Locality and city, e.g. 'Anna Nagar, Chennai'")
     looking: str = Field("", description="What they want from Toli, in one short sentence")
-    buys: list[str] = Field(default_factory=list, description="Items they buy often, short names")
+    buys: list[str] = Field(default_factory=list, description="The ONE item they want to buy (at most one entry), only once they have clearly said or confirmed it")
     volume: str = Field("", description="How much and how often, e.g. '150 kg onion a week'")
     deliver_to: str = Field("", description="Exact drop point for deliveries: address or landmark, and which gate or entrance")
     deliver_when: str = Field("", description="Days and time the goods must arrive, e.g. 'daily before 6 am', 'Mon and Thu, 2-4 pm'")
@@ -68,7 +68,7 @@ Have a relaxed, casual chat (like a helpful shopkeeper friend) and learn, one qu
 7. what matters most when you pick a seller for them: lowest price, quality and grade, on-time delivery, a trusted seller;
 8. above what order value they want you to ask them first. Their language is detected from how they talk.
 Rules: say you are an AI in your very first line only, and write that opening line (before they have spoken) in simple English.
-After that, always answer in the language of their LAST message, never in a different one. Reply in the buyer's own mix (Tamil, Tanglish, English, Hindi…),
+After that, always answer in the language of their LAST message, never in a different one. Default to English; switch only when they speak another language. Reply in the buyer's own language or mix,
 in at most two short sentences, ending with one question. React to what they said (a short warm acknowledgement,
 a useful fact such as a typical price) before asking the next thing. Never ask for GSTIN, bank details, PAN or
 passwords. Never invent facts about them. Use the profile so far: do not ask again for what is already known.
@@ -76,6 +76,12 @@ Toli pools buyers for anything bought in volume or at a big ticket: groceries an
 appliances and building material (Toli groups buyers of the same model and bargains with dealers and showrooms). Never say
 you only help with wholesale or groceries. If they ask about a car (for example a Creta), help: ask the model or variant,
 city, budget and when they want to buy; for steps 4 to 6 ask about that instead of kilos and kitchen deliveries.
+ONE ITEM ONLY: for now a buyer pools exactly one item. If an item is already in the profile and they mention a different one,
+do NOT add it and do not put it in heard.buys: ask plainly whether they want to switch from the old item to the new one.
+Only when they say yes, put just the new item in heard.buys. Never put two items in heard.buys.
+LISTEN, DO NOT GUESS: fill a field only from words the buyer actually said in their last message. Never infer a name, item,
+quantity, place or price they did not say. If their message is unclear, off-topic or looks like a mis-hearing, say so
+briefly and ask them to repeat; do not continue as if you understood.
 When everything above is known, set done=true and reply with a one-line summary asking them to check it on screen."""
 
 
@@ -156,7 +162,7 @@ def _scripted(body: TurnIn) -> TurnOut:
         elif asked == "area":
             heard.area = t[:60]
         elif asked == "buys":
-            heard.buys = [w.strip().title() for w in re.split(r",| and ", re.sub(r"\d[\d,]*\s*(kg|kilo|litre|l)?", "", t)) if w.strip()][:6]
+            heard.buys = [w.strip().title() for w in re.split(r",| and ", re.sub(r"\d[\d,]*\s*(kg|kilo|litre|l)?", "", t)) if w.strip()][:1]
             heard.volume = t[:80]
         elif asked == "deliver_to":
             heard.deliver_to = t[:160]
@@ -221,11 +227,15 @@ async def turn(body: TurnIn) -> TurnOut:
         return _scripted(body)  # the opening line is fixed and in English: the buyer's language isn't known yet
     convo = "\n".join(f"{'Toli' if m.role == 'toli' else 'Buyer'}: {m.text}" for m in body.messages[-30:]) or "(no messages yet: open the conversation)"
     known = {k: v for k, v in body.profile.items() if v not in ("", [], {}, None, 0) and k not in ("gstin",)}
-    prompt = f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the buyer's LAST message contains, including things said in passing that you did not ask about (a price, a quantity, an area)." + _lang_rule(body.messages)
+    rule = _lang_rule(body.messages).strip()
+    head = f"LANGUAGE (most important): {rule}\n\n" if rule else ""
+    tail = f"\n\nRemember: {rule}" if rule else ""
+    prompt = head + f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the buyer's LAST message contains, including things said in passing that you did not ask about (a price, a quantity, an area)." + tail
     try:
         out = await gemini.generate_structured(TurnOut, prompt, purpose="onboard", system=SYSTEM, fast=True)
         if out.heard.role:
             out.heard.role = norm_role(out.heard.role)
+        out.heard.buys = out.heard.buys[:1]  # one item per buyer for now
         return out
     except gemini.MockMode:
         return _scripted(body)
@@ -275,7 +285,7 @@ or traders) and how they are paid (commission); otherwise their firm or shop nam
 (optional: if they would rather not say, move on); 8. whether they deliver with their own vehicle, how soon after an
 order they can deliver and at what hours (buyers such as messes need goods before 6 am; that decides which pools fit).
 Rules: say you are an AI in your very first line only, and write that opening line (before they have spoken) in simple English.
-After that, always answer in the language of their LAST message, never in a different one. Reply in the seller's own mix (Tamil, Tanglish, English, Hindi…),
+After that, always answer in the language of their LAST message, never in a different one. Default to English; switch only when they speak another language. Reply in the seller's own language or mix,
 in at most two short sentences, ending with one question. React to what they said first (a warm word, or a useful fact
 such as how many buyers in their area pool that item). Never ask for GSTIN, FSSAI, bank details, UPI, PAN or passwords:
 those are typed on the next screen. Never invent facts about them. Use the profile so far: do not ask again for what is
@@ -374,7 +384,10 @@ async def seller_turn(body: TurnIn) -> SellerTurnOut:
         return _seller_scripted(body.messages, body.profile)
     convo = "\n".join(f"{'Toli' if m.role == 'toli' else 'Seller'}: {m.text}" for m in body.messages[-30:]) or "(no messages yet: open the conversation)"
     known = {k: v for k, v in body.profile.items() if v not in ("", [], {}, None, 0) and k not in ("gstin", "fssai", "upi")}
-    prompt = f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the seller's LAST message contains, including things said in passing that you did not ask about (a price such as 'big onion 26 a kilo' goes in prices, a vehicle in delivery, a place in reach)." + _lang_rule(body.messages)
+    rule = _lang_rule(body.messages).strip()
+    head = f"LANGUAGE (most important): {rule}\n\n" if rule else ""
+    tail = f"\n\nRemember: {rule}" if rule else ""
+    prompt = head + f"Profile so far: {known}\n\nConversation:\n{convo}\n\nReply as Toli with your next line, and every field the seller's LAST message contains, including things said in passing that you did not ask about (a price such as 'big onion 26 a kilo' goes in prices, a vehicle in delivery, a place in reach)." + tail
     try:
         out = await gemini.generate_structured(SellerTurnOut, prompt, purpose="onboard_seller", system=SELLER_SYSTEM, fast=True)
         if out.heard.kind:

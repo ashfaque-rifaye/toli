@@ -157,9 +157,10 @@ export function SellTalk() {
         <button type="button" className="fgOrbBtn" onClick={mic} disabled={!canListen || busy || done} aria-pressed={rec} aria-label={rec ? "Stop listening" : "Talk"}><Orb size={78} live={rec} /></button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ fontSize: 15 }}>{done ? "All set. Check your details." : rec ? "Listening… pause when you’re done" : busy ? "Toli is thinking…" : canListen ? "Tap the lens and answer" : "Type your answer below"}</b>
-          <label className="row mt" style={{ gap: 8, fontSize: 12.5, marginTop: 6, cursor: "pointer" }}>
+          {done && <button type="button" className="btn" style={{ marginTop: 10, width: "100%" }} onClick={() => { stop.current?.(); stopSpeaking(); nav("/sell/review"); }}>Check my details <Ic n="arrow" s={17} /></button>}
+          {!done && <label className="row mt" style={{ gap: 8, fontSize: 12.5, marginTop: 6, cursor: "pointer" }}>
             <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} style={{ width: 16, height: 16 }} /> Hands-free: listen after Toli speaks
-          </label>
+          </label>}
         </div>
       </div>
       <form className="row" style={{ gap: 8, marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); send(typed); }}>
@@ -183,7 +184,7 @@ export function SellTalk() {
           <F k="langs" label="Speaks" v={prof.langs.join(", ")} />
         </div>
       </div>
-      <button className="btn" style={{ width: "100%", marginTop: 16 }} disabled={!prof.name || !prof.kind} onClick={() => { stop.current?.(); stopSpeaking(); nav("/sell/review"); }}>
+      <button className="btn" style={{ width: "100%", marginTop: 16 }} disabled={!prof.name && !done} onClick={() => { stop.current?.(); stopSpeaking(); nav("/sell/review"); }}>
         {done ? "Check my details" : "Review what Toli heard"} <Ic n="arrow" s={17} />
       </button>
     </Auth>
@@ -199,6 +200,8 @@ export function SellReview() {
   const agent = INTERMEDIARY.has(p.kind);
   const ok = p.name.trim() && p.kind.trim() && p.area.trim() && p.sells.length > 0 && (agent ? p.represents.trim() : p.business.trim());
   const upiOk = !p.upi || /^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(p.upi);
+  const missingS = [!p.name.trim() && "your name", !p.kind.trim() && "how you sell", !p.area.trim() && "your area", !p.sells.length && "what you sell",
+    !(agent ? p.represents.trim() : p.business.trim()) && (agent ? "who you sell for" : "the business name"), !upiOk && "a valid UPI ID"].filter(Boolean) as string[];
   return (
     <Auth photo={photoFor([p.sells.join(" "), p.kind].join(" ")) ?? photoOf(p.kind)} ghost={<>Check What<br />Toli Heard</>} sub="Fix anything it got wrong. Add your GSTIN, FSSAI and payout UPI here: Toli never asks for these by voice." step={3} steps={STEPS} back="/sell/talk" quote={SELL_QUOTE}>
       <H2 t={`${p.name ? p.name.split(" ")[0] + ", is" : "Is"} this right?`} s={<>Everything below came from your chat with Toli <Sparkle s={13} />. Tap any field to change it.</>} />
@@ -245,6 +248,7 @@ export function SellReview() {
       </div>
       <p className="row mt" style={{ gap: 8, fontSize: 12.5, marginTop: 14 }}><Ic n="shield" s={15} />Buyers pay into escrow; you are paid on proof of delivery. Toli never asks for your UPI PIN.</p>
       {!ok && <p className="mt" style={{ fontSize: 13, marginTop: 10 }}>Needed: your name, how you sell, {agent ? "whose goods you sell" : "your firm name"}, where you are based, and at least one item.</p>}
+      {missingS.length > 0 && <p className="mt" role="status" style={{ fontSize: 14, margin: "18px 0 0" }}>Still needed: {missingS.join(", ")}.</p>}
       <button className="btn" style={{ width: "100%", marginTop: 18 }} disabled={!ok || !upiOk} onClick={() => { save({ ...p, done: true }); nav("/seller"); }}>Looks right, open my seller app <Ic n="arrow" s={17} /></button>
       <button type="button" className="btn2" style={{ width: "100%", marginTop: 10 }} onClick={() => { save(p); nav("/sell/talk"); }}>Talk to Toli again</button>
     </Auth>

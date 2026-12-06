@@ -48,7 +48,9 @@ async def transcribe(audio: bytes, mime_type: str, hint: Optional[str] = None, c
         "English speech is written in Latin script. Car and brand names stay in Latin letters (Creta, Nexon EV, XUV 3XO)."
         + hint_txt + ctx_txt
         + " Write numbers, prices and quantities as digits (200 kg, Rs 31). Keep every word they said, including fillers that carry meaning; "
-        "do not translate, summarise or correct grammar. If nothing intelligible was said, return an empty transcript."
+        "do not translate, summarise or correct grammar. Transcribe ONLY the main speaker's clear words. Never guess or fill in words "
+        "you cannot hear, never complete a sentence from the context, and ignore background voices, TV, traffic and Toli's own voice "
+        "echoing back. If it is silence, noise or unclear, return an empty transcript."
     )
     # Recognition is the core of Toli, so it runs on the full Flash model (better with accents, code-mixing and noise),
     # falling back to Flash-Lite only if Flash fails.
