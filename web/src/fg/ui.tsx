@@ -211,13 +211,16 @@ export function Page({ photo, children, className = "" }: { photo: string; child
 }
 
 /** A standard app screen (fg_core.app): framed photo that melts into the surface, pills, notch tab, nav, rail, ghost title. */
-export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV, active = "home", who = "kitchen", gs = 86, children, home }: {
-  ghost: ReactNode; photo: string; pos?: string; tab?: ReactNode; nav?: NavItem[]; active?: string; who?: string; gs?: number; children: ReactNode; home?: string;
+export function Screen({ ghost, photo, video, pos = "center 40%", tab, nav = BUYER_NAV, active = "home", who = "kitchen", gs = 86, children, home }: {
+  ghost: ReactNode; photo: string; video?: string; pos?: string; tab?: ReactNode; nav?: NavItem[]; active?: string; who?: string; gs?: number; children: ReactNode; home?: string;
 }) {
   return (
     <Page photo={photo}>
       <main className="frame fgFrame" style={{ ["--gs" as any]: `${gs}px` }}>
-        <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />
+        {video && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? <video className="ph" src={video} poster={ph(photo)} muted autoPlay loop playsInline aria-hidden="true"
+              onLoadedMetadata={(e) => { e.currentTarget.playbackRate = 0.5; }} style={{ objectPosition: pos }} />
+          : <img className="ph drift" src={ph(photo)} alt="" style={{ objectPosition: pos }} />}
         <div className="fgMelt" aria-hidden="true" style={{ background: "linear-gradient(180deg,var(--m0) 0%,var(--m1) 30%,transparent 100%)" }} />
         <div className="fgFrost" aria-hidden="true" />
         <div className="fgTint" aria-hidden="true" />

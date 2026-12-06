@@ -70,8 +70,8 @@ type Slide = {
   card: { title: string; place: string; text: string; facts: [IconName, string][] };
 };
 const SLIDES: Slide[] = [
-  { key: "society", tag: "Housing societies", photo: "apartment", pos: "center 62%",
-    credit: ["Joel Samuel Raj", "CC BY-SA 4.0", "https://commons.wikimedia.org/wiki/File:An_apartment_in_OMR.jpg"],
+  { key: "society", tag: "Housing societies", photo: "/art/hero/clouds-kolkata.jpg", video: "/art/hero/clouds-kolkata.webm", pos: "center 70%",
+    credit: ["Sumita Roy Dutta", "CC BY-SA 3.0", "https://commons.wikimedia.org/wiki/File:MovingCloud_at_Kolkata_V_20170716_145250_TL.webm"],
     tab: [["users", "Buyers", "400 flats"], ["basket", "Goods", "Monthly groceries"], ["pin", "Area", "OMR, Chennai"]], count: "400", countLabel: "Flats in one order",
     card: { title: "Sea Breeze Towers", place: "Housing society · OMR, Chennai", text: "One order for 400 flats. Toli split the bill per flat and paid the supplier only after the delivery photo passed.",
       facts: [["users", "400 flats"], ["rupee", "12% saved"], ["camera", "Photo passed"], ["truck", "1 delivery"]] } },
@@ -80,8 +80,8 @@ const SLIDES: Slide[] = [
     tab: [["users", "Buyers", "14 families"], ["basket", "Model", "Thar ROXX"], ["rupee", "Ask", "Fleet price"]], count: "14", countLabel: "Buyers, one dealer call",
     card: { title: "Arjun Motors", place: "Dealer · Anna Nagar, Chennai", text: "Fourteen buyers wanted the same SUV this month. Toli asked for a fleet price; the dealer agreed on the phone.",
       facts: [["users", "14 buyers"], ["rupee", "Fleet price"], ["shield", "Your yes first"], ["phone", "Phone deal"]] } },
-  { key: "kirana", tag: "Kirana stores", photo: "kirana", pos: "center 40%",
-    credit: ["Illustrative image", "", ""],
+  { key: "kirana", tag: "Kirana stores", photo: "/art/hero/clouds-evening.jpg", video: "/art/hero/clouds-evening.webm", pos: "center 75%",
+    credit: ["Sumita Roy Dutta", "CC BY-SA 3.0", "https://commons.wikimedia.org/wiki/File:Cloud_movement_V_20170718_174428_TL_(1).webm"],
     tab: [["store", "Buyers", "22 kiranas"], ["basket", "Goods", "Rice, dal, oil"], ["pin", "Area", "Mylapore"]], count: "22", countLabel: "Stores restocking together",
     card: { title: "Selvi Stores", place: "Kirana · Mylapore, Chennai", text: "Twenty-two corner stores restock together, so each gets the wholesale rate without a godown of its own.",
       facts: [["store", "22 stores"], ["rupee", "₹0 advance"], ["camera", "Photo proof"], ["clock", "Weekly"]] } },
@@ -131,6 +131,17 @@ function LiveDesk() {
   );
 }
 
+// A slide's time-lapse: only the visible one plays, slowed to half speed so the sky drifts calmly; reduced motion keeps the poster.
+function SlideVideo({ src, poster, pos, on }: { src: string; poster: string; pos: string; on: boolean }) {
+  const v = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = v.current; if (!el) return;
+    if (on && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) { el.playbackRate = 0.5; el.play().catch(() => {}); } else el.pause();
+  }, [on]);
+  return <video ref={v} className="ph" src={src} poster={poster} muted loop playsInline preload={on ? "auto" : "metadata"}
+    onLoadedMetadata={(e) => { e.currentTarget.playbackRate = 0.5; }} style={{ objectPosition: pos }} />;
+}
+
 function Hero({ active }: { active: string }) {
   const { state } = useFg();
   const biggest = (state?.pools ?? []).reduce((m, p) => Math.max(m, p.members), 0); // the largest open pool right now
@@ -147,7 +158,7 @@ function Hero({ active }: { active: string }) {
       <div ref={win} className="fgWin" aria-hidden="true">
         {SLIDES.map((x, k) => (
           <div key={x.key} className={`fgSlide kb${k % 3}${k === i ? " on" : ""}`}>
-            {x.video ? <video className="ph" src={x.video} poster={ph(x.photo)} muted autoPlay loop playsInline preload="metadata" style={{ objectPosition: x.pos }} />
+            {x.video ? <SlideVideo src={x.video} poster={ph(x.photo)} pos={x.pos} on={k === i} />
               : <img className="ph" src={ph(x.photo)} alt="" loading={k ? "lazy" : "eager"} style={{ objectPosition: x.pos }} />}
           </div>
         ))}
@@ -200,7 +211,7 @@ function Hero({ active }: { active: string }) {
             </span>))}
         </div>
       </div>
-      {s.credit[2] ? <a className="fgCredit" href={s.credit[2]} target="_blank" rel="noreferrer">Photo: {s.credit[0]} · {s.credit[1]}</a>
+      {s.credit[2] ? <a className="fgCredit" href={s.credit[2]} target="_blank" rel="noreferrer">{s.video ? "Video" : "Photo"}: {s.credit[0]} · {s.credit[1]}</a>
         : <span className="fgCredit">{s.credit[0]}</span>}
       <Link to="/ai/team" className="fgHide fgHeroMark" aria-label="Meet the agent team"><img className="logo3d" src="/art/fg/brand/toli-mark-dark.png" alt="" /></Link>
     </main>
@@ -447,7 +458,7 @@ function Footer() {
           {SECTIONS.map(([id, t]) => <button key={id} className="fgTopLink" style={{ padding: 0 }} onClick={() => go(id)}>{t}</button>)}
           <Link to="/app">Buyer app</Link><Link to="/seller">Seller app</Link><Link to="/ai/team">Agent team</Link><Link to="/architecture">Architecture</Link><Link to="/ops">Ops desk</Link><Link to="/ops/audit">Audit</Link>
         </div>
-        <p className="fgNote" style={{ marginTop: 22 }}>Prototype for Build with Gemini. People, sellers and prices are fictional or indicative. Photos: Wikimedia Commons (credits in the app’s art folder).</p>
+        <p className="fgNote" style={{ marginTop: 22 }}>Prototype for Build with Gemini. People, sellers and prices are fictional or indicative. Photos and time-lapse videos: Wikimedia Commons (credits in the app’s art folder).</p>
       </div>
     </footer>
   );
