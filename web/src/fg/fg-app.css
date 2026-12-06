@@ -334,13 +334,14 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { .fg .fgHomeHero .fgSlide, .fg .fgHomeHero .fgHeroGhost, .fg .fgHomeHero .gl.fgDealCard { transform: none; } }
 
 /* ---------------------------------------------------------------- the dock (menu fixed while scrolling) */
-.fg .frame .nav, .fg .frame .rail { transition: opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1); }
+.fg .frame .nav, .fg .frame .rail { transition: opacity .22s ease, transform .3s cubic-bezier(.2,.8,.2,1), filter .25s ease; transform-origin: 50% 50%; }
 .fg[data-docked] .frame .nav, .fg[data-docked] .frame .rail { animation: none; }
-.fg[data-docked] .frame .nav { opacity: 0; transform: translateX(-14px) scale(.96); pointer-events: none; }
-.fg[data-docked] .frame .rail { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.fg[data-docked] .frame .nav { opacity: 0; transform: scale(.86); filter: blur(6px); pointer-events: none; }
+.fg[data-docked] .frame .rail { opacity: 0; transform: scale(.86); filter: blur(6px); pointer-events: none; }
 .fg .fgDock { position: fixed; top: 50%; z-index: 60; display: flex; align-items: flex-end; gap: 12px;
   transform: translate(-120%, -50%); opacity: 0; pointer-events: none;
-  transition: transform .55s cubic-bezier(.2,.9,.2,1.15), opacity .3s ease; }
+  transition: transform .5s cubic-bezier(.2,.9,.2,1.1), opacity .25s ease; }
+.fg .fgDock.on { transition-delay: .08s; }
 .fg .fgDock.on { transform: translate(0, -50%); opacity: 1; pointer-events: auto; }
 .fg .fgDock .fgDockBar { position: relative; left: 0; padding: 7px; gap: 7px; box-shadow: 0 24px 60px -20px rgba(20, 14, 70, .45), inset 0 1px 0 rgba(255, 255, 255, .6); }
 .fg .fgDock .fgDockBar .rb { width: 46px; height: 46px; transition: transform .2s ease, background .2s ease; }
@@ -377,20 +378,31 @@ html { scroll-behavior: smooth; }
 .fg[data-theme="dark"] .fgAi { color: #c9b8ff; }
 
 /* the voice orb: a living sphere of light instead of a microphone */
-.fg .fgOrb { position: relative; display: inline-block; border-radius: 50%; flex: none; isolation: isolate;
-  background: radial-gradient(circle at 34% 30%, #fff8 0 8%, transparent 30%), radial-gradient(circle at 50% 55%, #ff9a5c, #f0622f 45%, #b9357a 78%, #5b2bb5);
-  box-shadow: 0 0 0 0 rgba(240, 98, 47, .0), 0 12px 40px -6px rgba(240, 98, 47, .55), 0 0 60px -10px rgba(140, 70, 220, .55), inset 0 -8px 18px rgba(60, 10, 90, .35);
-  animation: fgOrbBreathe 4.5s ease-in-out infinite; }
-.fg .fgOrb i { position: absolute; inset: 0; border-radius: 50%; mix-blend-mode: screen; pointer-events: none; }
-.fg .fgOrb i:nth-child(1) { background: conic-gradient(from 0deg, transparent, rgba(255, 200, 150, .55), transparent 40%, rgba(170, 120, 255, .45), transparent 75%); filter: blur(6px); animation: fgSpin 7s linear infinite; }
-.fg .fgOrb i:nth-child(2) { inset: 12%; background: radial-gradient(circle at 60% 40%, rgba(255, 255, 255, .55), transparent 55%); filter: blur(3px); animation: fgSpin 11s linear infinite reverse; }
-.fg .fgOrb i:nth-child(3) { inset: -14%; background: radial-gradient(circle, rgba(255, 140, 90, .35), transparent 65%); filter: blur(10px); z-index: -1; animation: fgOrbBreathe 4.5s ease-in-out infinite; }
-.fg .fgOrb.live { animation: fgOrbLive 1.1s ease-in-out infinite; }
-.fg .fgOrb.live i:nth-child(1) { animation-duration: 2.2s; }
-.fg .fgOrb.live i:nth-child(3) { inset: -32%; animation: fgOrbLive 1.1s ease-in-out infinite; }
-@keyframes fgSpin { to { transform: rotate(360deg); } }
-@keyframes fgOrbBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
-@keyframes fgOrbLive { 0%, 100% { transform: scale(1); filter: saturate(1.1); } 50% { transform: scale(1.09); filter: saturate(1.35) brightness(1.08); } }
+.fg .fgOrb { position: relative; display: inline-block; width: 1em; height: 1em; border-radius: 50%; flex: none; isolation: isolate; vertical-align: middle;
+  background: radial-gradient(120% 120% at 30% 20%, #3B2F86 0%, #1A1540 46%, #0D0B22 100%);
+  box-shadow: inset 0 .02em .03em rgba(255, 255, 255, .35), inset 0 -.06em .12em rgba(0, 0, 0, .45), 0 .12em .3em -.08em rgba(26, 18, 80, .55); }
+.fg .fgOrb::before { content: ""; position: absolute; inset: 8%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(80% 55% at 50% 8%, rgba(255, 255, 255, .28), transparent 60%); }
+.fg .fgOrb .rim { position: absolute; inset: -.035em; border-radius: 50%; padding: .035em; pointer-events: none;
+  background: conic-gradient(from 210deg, #7C6CFF, #49D3FF, #7CF2C8, #FFB36B, #FF6A8A, #7C6CFF);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.fg .fgOrb.sm .rim { inset: -2px; padding: 2px; }
+.fg .fgOrb .ripple { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: 0; box-shadow: 0 0 0 1.5px rgba(124, 108, 255, .7); }
+.fg .fgOrb .core { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .055em; }
+.fg .fgOrb .core i { display: block; width: .062em; min-width: 2px; border-radius: 99px; height: .36em; transform-origin: 50% 50%;
+  background: linear-gradient(180deg, #FFFFFF, #C9C2FF); box-shadow: 0 0 .08em rgba(160, 150, 255, .6); transition: transform .4s cubic-bezier(.2, .9, .2, 1); }
+.fg .fgOrb .core i:nth-child(1), .fg .fgOrb .core i:nth-child(5) { transform: scaleY(.34); }
+.fg .fgOrb .core i:nth-child(2), .fg .fgOrb .core i:nth-child(4) { transform: scaleY(.66); }
+.fg :is(a, button, .fgOrbBtn):hover .fgOrb .rim { animation: fgRimSpin 2.4s linear infinite; }
+.fg :is(a, button, .fgOrbBtn):hover .fgOrb .core i { animation: fgBar .9s ease-in-out 1; }
+.fg .fgOrb.live .rim { animation: fgRimSpin 1.6s linear infinite; }
+.fg .fgOrb.live .ripple { animation: fgRipple 1.6s cubic-bezier(.2, .7, .3, 1) infinite; }
+.fg .fgOrb.live .core i { animation: fgBar .8s ease-in-out infinite; }
+.fg .fgOrb .core i:nth-child(2) { animation-delay: -.15s; } .fg .fgOrb .core i:nth-child(3) { animation-delay: -.3s; }
+.fg .fgOrb .core i:nth-child(4) { animation-delay: -.45s; } .fg .fgOrb .core i:nth-child(5) { animation-delay: -.6s; }
+@keyframes fgRimSpin { to { transform: rotate(360deg); } }
+@keyframes fgBar { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1.15); } }
+@keyframes fgRipple { from { transform: scale(1); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
 .fg .fgOrbBtn { display: block; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; transition: transform .25s cubic-bezier(.2, .9, .2, 1.3); }
 .fg .fgOrbBtn:hover { transform: scale(1.05); } .fg .fgOrbBtn:active { transform: scale(.95); }
 .fg .fgBottomNav .fabOrb { display: grid; place-items: center; margin-top: -26px; border-radius: 50%; }
@@ -501,7 +513,7 @@ html::-webkit-scrollbar { width: 10px; } html::-webkit-scrollbar-thumb { border-
 ::view-transition-new(root) { animation: fgVtIn .32s cubic-bezier(.2, .9, .2, 1) both; }
 @keyframes fgVtOut { to { opacity: 0; filter: blur(6px); } }
 @keyframes fgVtIn { from { opacity: 0; filter: blur(8px); transform: scale(.995); } }
-@media (prefers-reduced-motion: reduce) { .fg .fgOrb, .fg .fgOrb i { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .fg .fgOrb *, .fg .fgOrb .core i { animation: none !important; } }
 /* glass entry animation must not override the open/closed state of menus and sheets */
 .fg .gl.fgMenu, .fg .gl.fgInbox, .fg .gl.fgDockSheet { animation: none; }
 .fg .fgMenu:not(.on), .fg .fgInbox:not(.on), .fg .fgDockSheet:not(.open) { visibility: hidden; transition-property: opacity, transform, visibility; transition-delay: 0s, 0s, .3s; }
@@ -552,7 +564,7 @@ html:has(.fg) { scroll-behavior: smooth; }
 
 /* Photos decode off the main thread look; fade them in */
 .fg img { image-rendering: auto; }
-.fg img.fgLd { animation: fgImgIn .6s ease both; }
+.fg :is(.card, article, .gl) img.fgLd:not(.ph) { animation: fgImgIn .45s ease both; }
 @keyframes fgImgIn { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -567,3 +579,13 @@ html:has(.fg) { scroll-behavior: smooth; }
 .fg.fg :is(.rail, .fgDockBar, .nav) .rb.on { animation: breathe 2.8s ease-in-out infinite; }
 /* Anything off-screen stops animating; it resumes (and reveals) when it scrolls in */
 .fg .fgPause, .fg .fgPause *, .fg .fgPause::after, .fg .fgPause *::after { animation-play-state: paused !important; }
+/* Headline stays readable on bright skies: a soft shade at the top of every hero slide, firmer text shadow */
+.fg .fgHomeHero .fgSlide::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  background: linear-gradient(180deg, rgba(18, 14, 48, .42) 0%, rgba(18, 14, 48, .18) 34%, transparent 58%); }
+.fg .fgHomeHero .fgHeroGhost { text-shadow: 0 2px 24px rgba(16, 12, 44, .45), 0 1px 3px rgba(16, 12, 44, .25); }
+/* Quicker opening: everything settled in under a second */
+.fg.fg .ghost { animation-duration: .75s; animation-delay: .05s; }
+.fg.fg .tab { animation-duration: .5s; animation-delay: .08s; }
+.fg.fg .rail { animation-duration: .5s; animation-delay: .1s; }
+.fg.fg .pill { animation-duration: .45s; animation-delay: .12s; }
+.fg.fg .frame { animation-duration: .3s; }

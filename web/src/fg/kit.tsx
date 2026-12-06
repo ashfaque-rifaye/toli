@@ -15,10 +15,12 @@ export function Sparkle({ s = 16, c = "currentColor", style }: { s?: number; c?:
 export const AiTag = ({ children = "AI" }: { children?: ReactNode }) => <span className="fgAi"><Sparkle s={12} />{children}</span>;
 
 // ---------------------------------------------------------------- the voice orb (replaces every microphone)
+// The voice lens: dark glass, a spectrum rim, a five-bar level meter. Still at rest; alive only when listening.
 export function Orb({ size = 84, live = false, label }: { size?: number; live?: boolean; label?: string }) {
   return (
-    <span className={`fgOrb${live ? " live" : ""}`} style={{ width: size, height: size }} aria-label={label} role={label ? "img" : undefined}>
-      <i /><i /><i />
+    <span className={`fgOrb${live ? " live" : ""}${size < 50 ? " sm" : ""}`} style={{ fontSize: size }} aria-label={label} role={label ? "img" : undefined}>
+      <b className="rim" /><b className="ripple" />
+      <span className="core"><i /><i /><i /><i /><i /></span>
     </span>
   );
 }
