@@ -1,6 +1,7 @@
 // Frame Glass building blocks for the Toli app. Each mirrors a helper in build-with-gemini/design/frame-glass/fg_core.py,
 // so screens here match the canvas boards.
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { P, type IconName } from "./icons";
 import { useFg } from "./store";
@@ -170,6 +171,56 @@ export function Rail({ who }: { who: string }) {
   );
 }
 
+// The dock: once the page scrolls, the frame's menu hands off to a fixed glass dock at the screen's edge, so it is always in reach.
+// The rail's buttons (profile, alerts, settings, theme) fold into one avatar at the foot of the dock and open as a small glass sheet,
+// so nothing in the dock and the rail ever overlap. The frame's own menu and rail fade out while docked.
+export function Dock({ items, active, who }: { items: NavItem[]; active: string; who: string }) {
+  const { theme, setTheme, say } = useFg();
+  const [on, setOn] = useState(false), [open, setOpen] = useState(false), [x, setX] = useState(18);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const page = document.querySelector<HTMLElement>(".fgPage"); setHost(page);
+    const sync = () => {
+      const d = window.scrollY > 70; setOn(d); if (!d) setOpen(false);
+      page?.toggleAttribute("data-docked", d);
+      const f = document.querySelector(".fgPage .frame"); if (f) { const l = f.getBoundingClientRect().left; setX(l >= 80 ? Math.round((l - 62) / 2) : Math.max(12, l + 18)); } // in the page margin when there is room
+    };
+    sync(); window.addEventListener("scroll", sync, { passive: true }); window.addEventListener("resize", sync);
+    return () => { window.removeEventListener("scroll", sync); window.removeEventListener("resize", sync); page?.removeAttribute("data-docked"); };
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  if (!host) return null;
+  const dark = theme === "dark";
+  return createPortal(
+    <div ref={box} className={`fgDock${on ? " on" : ""}`} style={{ left: x }} aria-hidden={!on} inert={!on || undefined}>
+      <nav aria-label="Main (docked)" className="nav gl fgDockBar">
+        {items.map(([n, lab, to]) => (
+          <Link key={to} className={`rb${n === active ? " on" : ""}`} to={to} aria-label={lab} title={lab} aria-current={n === active ? "page" : undefined}><Ic n={n} s={18} /></Link>
+        ))}
+        <span className="fgDockSep" aria-hidden="true" />
+        <button type="button" className={`fgDockMe${open ? " open" : ""}`} aria-label="You, alerts and settings" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <img src={ph(who)} alt="" /><i aria-hidden="true" />
+        </button>
+      </nav>
+      <div className={`gl fgDockSheet${open ? " open" : ""}`} role="menu" aria-label="You">
+        <button type="button" role="menuitem" onClick={() => { say("No new alerts"); setOpen(false); }}><span className="rb"><Ic n="bell" s={17} /></span>Alerts<em>1</em></button>
+        <Link role="menuitem" to="/start/rules" onClick={() => setOpen(false)}><span className="rb"><Ic n="gear" s={17} /></span>Settings and rules</Link>
+        <div className="fgDockTheme" role="group" aria-label="Theme">
+          <button type="button" className={dark ? "" : "on"} aria-pressed={!dark} onClick={() => setTheme("light")}><Ic n="sun" s={16} />Light</button>
+          <button type="button" className={dark ? "on" : ""} aria-pressed={dark} onClick={() => setTheme("dark")}><Ic n="moon" s={16} />Dark</button>
+        </div>
+      </div>
+    </div>,
+    host,
+  );
+}
+
 function SidePills({ home = "/app" }: { home?: string }) {
   return (
     <div className="fgPills">
@@ -225,6 +276,7 @@ export function Screen({ ghost, photo, pos = "center 40%", tab, nav = BUYER_NAV,
         {tab && <div className="tab">{tab}</div>}
         <Nav items={nav} active={active} />
         <Rail who={who} />
+        <Dock items={nav} active={active} who={who} />
         <h1 className="ghost fgGhost">{ghost}</h1>
         <div className="pad fgContent">{children}</div>
       </main>

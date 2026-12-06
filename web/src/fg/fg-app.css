@@ -332,3 +332,40 @@ html { scroll-behavior: smooth; }
 @media (max-width: 900px) { .fg .fgCredit { top: 86px; bottom: auto; } .fg .gl.fgLive { display: none; } }
 .fg .fgHomeHero .gl.fgDealCard, .fg .fgHomeHero .gl.fgLive { animation-fill-mode: backwards; }
 @media (prefers-reduced-motion: reduce) { .fg .fgHomeHero .fgSlide, .fg .fgHomeHero .fgHeroGhost, .fg .fgHomeHero .gl.fgDealCard { transform: none; } }
+
+/* ---------------------------------------------------------------- the dock (menu fixed while scrolling) */
+.fg .frame .nav, .fg .frame .rail { transition: opacity .35s ease, transform .45s cubic-bezier(.2,.8,.2,1); }
+.fg[data-docked] .frame .nav, .fg[data-docked] .frame .rail { animation: none; }
+.fg[data-docked] .frame .nav { opacity: 0; transform: translateX(-14px) scale(.96); pointer-events: none; }
+.fg[data-docked] .frame .rail { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.fg .fgDock { position: fixed; top: 50%; z-index: 60; display: flex; align-items: flex-end; gap: 12px;
+  transform: translate(-120%, -50%); opacity: 0; pointer-events: none;
+  transition: transform .55s cubic-bezier(.2,.9,.2,1.15), opacity .3s ease; }
+.fg .fgDock.on { transform: translate(0, -50%); opacity: 1; pointer-events: auto; }
+.fg .fgDock .fgDockBar { position: relative; left: 0; padding: 7px; gap: 7px; box-shadow: 0 24px 60px -20px rgba(20, 14, 70, .45), inset 0 1px 0 rgba(255, 255, 255, .6); }
+.fg .fgDock .fgDockBar .rb { width: 46px; height: 46px; transition: transform .2s ease, background .2s ease; }
+.fg .fgDock .fgDockBar .rb:hover { transform: scale(1.08); }
+.fg .fgDockSep { width: 22px; height: 1.5px; margin: 3px auto; border-radius: 2px; background: currentColor; opacity: .18; }
+.fg .fgDockMe { position: relative; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer;
+  box-shadow: 0 0 0 2.5px rgba(255, 255, 255, .85); transition: box-shadow .2s ease, transform .2s ease; }
+.fg .fgDockMe:hover, .fg .fgDockMe.open { transform: scale(1.06); box-shadow: 0 0 0 2.5px var(--ac2); }
+.fg .fgDockMe img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.fg .fgDockMe i { position: absolute; top: 0; right: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--ac2); box-shadow: 0 0 0 2px #fff; }
+.fg .fgDockSheet { width: 236px; padding: 10px; border-radius: 26px; display: flex; flex-direction: column; gap: 4px;
+  transform-origin: left bottom; transform: translateX(-10px) scale(.92); opacity: 0; pointer-events: none;
+  transition: transform .3s cubic-bezier(.2,.9,.2,1.2), opacity .2s ease; }
+.fg .fgDockSheet.open { transform: none; opacity: 1; pointer-events: auto; }
+.fg .fgDockSheet > button, .fg .fgDockSheet > a { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 0; border-radius: 18px;
+  background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; text-decoration: none; }
+.fg .fgDockSheet > button:hover, .fg .fgDockSheet > a:hover { background: rgba(255, 255, 255, .45); }
+.fg[data-theme="dark"] .fgDockSheet > button:hover, .fg[data-theme="dark"] .fgDockSheet > a:hover { background: rgba(255, 255, 255, .08); }
+.fg .fgDockSheet .rb { width: 36px; height: 36px; flex: none; background: var(--card); }
+.fg .fgDockSheet em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--ac2); border-radius: 999px; padding: 2px 7px; }
+.fg .fgDockTheme { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; padding: 4px; border-radius: 16px; background: rgba(35, 26, 83, .08); }
+.fg .fgDockTheme button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border: 0; border-radius: 12px; background: none;
+  color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fg .fgDockTheme button.on { background: var(--ac); color: #fff; }
+@media (max-width: 900px) { .fg .fgDock { display: none; } .fg[data-docked] .frame .nav, .fg[data-docked] .frame .rail { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .fg .fgDock, .fg .fgDockSheet, .fg .frame .nav, .fg .frame .rail { transition: opacity .2s ease; } }
+/* a lane in the page margin for the dock on wide screens, so it never sits over content */
+@media (min-width: 1200px) { .fg .fgWrap { padding-inline: 84px; } }

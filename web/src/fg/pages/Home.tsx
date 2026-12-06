@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Link } from "react-router-dom";
 import type { IconName } from "../icons";
 import { useFg } from "../store";
-import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, Wave, type NavItem } from "../ui";
+import { Avs, BottomNav, Bubble, Field, Ic, Logo, Nav, Page, ph, Rail, Wave, type NavItem, Dock } from "../ui";
 
 const SECTIONS: [string, string][] = [["how", "How it works"], ["agents", "AI agents"], ["sellers", "For sellers"], ["pricing", "Pricing"], ["faq", "Questions"]];
 const go = (id: string, behavior: ScrollBehavior = "smooth") => {
@@ -162,6 +162,7 @@ function Hero({ active }: { active: string }) {
       <div className="tab">{s.tab.map(([n, l, v], k) => <Field key={k} icon={n} label={<span key={s.key} className="fgSwap">{l}</span>} value={<span key={s.key} className="fgSwap">{v}</span>} />)}</div>
       <Nav items={SITE_NAV} active={active} />
       <Rail who="kitchen" />
+      <Dock items={SITE_NAV} active={active} who="kitchen" />
       <h1 className="ghost fgHeroGhost">Buy Together,<br />Pay On Proof</h1>
       <p className="fgHeroPara" style={{ top: 358 }}>Housing societies, kiranas, kitchens, even car buyers pool what they buy. Toli phones the seller, bargains in Tanglish, and pays only when the photo proves the goods.</p>
       <div className="fgHeroCards fgPoolCard">
