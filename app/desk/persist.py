@@ -172,24 +172,25 @@ class _MemCalls:
 
 
 class _FsCalls:
-    def __init__(self, db) -> None:
+    def __init__(self, db, name: str = CALLS) -> None:
         self.db = db
+        self.name = name
 
     def put(self, doc: dict) -> None:
-        self.db.collection(CALLS).document(doc["id"]).set(json.loads(json.dumps(doc, default=str)))
+        self.db.collection(self.name).document(doc["id"]).set(json.loads(json.dumps(doc, default=str)))
 
     def get(self, call_id: str) -> dict | None:
-        d = self.db.collection(CALLS).document(call_id).get()
+        d = self.db.collection(self.name).document(call_id).get()
         return d.to_dict() if d.exists else None
 
     def recent(self, n: int = 20) -> list[dict]:
         from google.cloud import firestore
 
-        q = self.db.collection(CALLS).order_by("createdAt", direction=firestore.Query.DESCENDING).limit(n)
+        q = self.db.collection(self.name).order_by("createdAt", direction=firestore.Query.DESCENDING).limit(n)
         return [d.to_dict() for d in q.stream()]
 
     def clear(self) -> None:
-        for d in self.db.collection(CALLS).stream():
+        for d in self.db.collection(self.name).stream():
             d.reference.delete()
 
 
@@ -202,3 +203,16 @@ def calls() -> _MemCalls | _FsCalls:
         s = store()
         _calls = _FsCalls(s.db) if isinstance(s, FirestoreStore) else _MemCalls()
     return _calls
+
+
+# ---- WhatsApp chats --------------------------------------------------------------------------------------
+# desk_whatsapp/{chatId}: one buyer's WhatsApp thread with Toli (masked number, turns, message ids seen).
+_chats: _MemCalls | _FsCalls | None = None
+
+
+def chats() -> _MemCalls | _FsCalls:
+    global _chats
+    if _chats is None:
+        s = store()
+        _chats = _FsCalls(s.db, "desk_whatsapp") if isinstance(s, FirestoreStore) else _MemCalls()
+    return _chats

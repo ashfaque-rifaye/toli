@@ -47,7 +47,21 @@ from .desk.goods import GOODS, SELLERS
 
 log = logging.getLogger(__name__)
 
-LIVE_MODELS = [m for m in os.environ.get("TOLI_LIVE_MODELS", "gemini-3.1-flash-live-preview,gemini-2.5-flash-native-audio-latest").split(",") if m]
+# "where:model". The free AI Studio key offers no Live models today (checked 6 Dec: 404), so calls run on Vertex AI
+# on the Google Cloud credits: global gemini-live-2.5-flash first (fastest first audio), then the native-audio model
+# in us-central1 (more natural voice), then the free key in case it gains Live models again.
+LIVE_MODELS = [m for m in os.environ.get(
+    "TOLI_PHONE_LIVE_MODELS",
+    "vertex@global:gemini-live-2.5-flash,vertex@us-central1:gemini-live-2.5-flash-native-audio,studio:gemini-3.1-flash-live-preview").split(",") if m]
+
+
+def _live_target(spec: str):
+    """(client, model) for one LIVE_MODELS entry, or (None, model) if that backend isn't available."""
+    where, _, model = spec.partition(":")
+    if where == "studio":
+        return gemini.studio_client(), model
+    loc = where.split("@", 1)[1] if "@" in where else "global"
+    return gemini._vertex_client(loc, 60_000, 1), model
 CALL_MAX_S = int(os.environ.get("TOLI_PHONE_MAX_S", "240"))
 VOICE = os.environ.get("TOLI_PHONE_VOICE", "Kore")
 RATE = 8000
@@ -449,8 +463,7 @@ async def stream(ws: WebSocket, provider: str) -> None:
 
 
 async def _run_live(ws: WebSocket, fr: Framing, call: dict, plan: dict, first: bytes | None) -> None:
-    client = gemini.studio_client()
-    if gemini.mock_mode() or client is None:
+    if gemini.mock_mode():
         _event(call, "no_live_model")
         call["status"] = "ended"
         _save(call)
@@ -588,7 +601,12 @@ async def _run_live(ws: WebSocket, fr: Framing, call: dict, plan: dict, first: b
     models = list(LIVE_MODELS)
     try:
         while models and time.monotonic() < st["deadline"]:
-            model = models[0]
+            client, model = _live_target(models[0])
+            if client is None:
+                models.pop(0)
+                continue
+            if models[0].startswith("vertex"):
+                gemini._guard_vertex()  # counts against the daily Vertex cap (Google Cloud credits)
             cfg = types.LiveConnectConfig(**cfg_base, session_resumption=types.SessionResumptionConfig(handle=st["handle"]))
             try:
                 async with client.aio.live.connect(model=model, config=cfg) as session:
@@ -612,6 +630,7 @@ async def _run_live(ws: WebSocket, fr: Framing, call: dict, plan: dict, first: b
                     continue
                 call["fallbacks"].append({"kind": "live_model", "at": _now(), "detail": f"{model} failed ({type(e).__name__})"})
                 _event(call, "live_failed", model=model, error=str(e)[:160])
+                log.warning("phone live %s failed: %s", models[0], e)
                 models.pop(0)
                 st["handle"] = None
     finally:

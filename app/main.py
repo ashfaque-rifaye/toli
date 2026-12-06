@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -495,6 +496,64 @@ def phone_call_get(call_id: str) -> dict:
     if not c:
         raise HTTPException(404, "No such call")
     return c
+
+
+# ---- WhatsApp: buyers talk to the desk agent by text or voice note (app/whatsapp.py) ----------------------
+
+
+@app.get("/api/whatsapp/status")
+def whatsapp_status() -> dict:
+    from . import whatsapp
+
+    return whatsapp.status()
+
+
+@app.get("/api/whatsapp/webhook")
+def whatsapp_verify(request: Request) -> Response:
+    from . import whatsapp
+
+    q = request.query_params
+    ch = whatsapp.verify(q.get("hub.mode"), q.get("hub.verify_token"), q.get("hub.challenge"))
+    return Response(ch, media_type="text/plain") if ch is not None else Response(status_code=403)
+
+
+@app.post("/api/whatsapp/webhook")
+async def whatsapp_webhook(request: Request) -> Response:
+    from . import whatsapp
+
+    raw = await request.body()
+    if not whatsapp.signature_ok(raw, request.headers.get("x-hub-signature-256")):
+        return Response(status_code=401)
+    try:
+        body = json.loads(raw or b"{}")
+    except ValueError:
+        return Response(status_code=400)
+    # Answered before returning 200: Cloud Run may pause the CPU after the response. Duplicates from Meta's
+    # retries are dropped by message id.
+    for m in whatsapp.messages_in(body):
+        try:
+            log.info("whatsapp: %s", await whatsapp.handle(m, _base(request)))
+        except Exception as e:  # noqa: BLE001 - one bad message must not make Meta retry the whole batch
+            log.warning("whatsapp message failed: %s", e)
+    return Response(status_code=200)
+
+
+class WhatsAppSendBody(BaseModel):
+    text: str
+    phone: int = 0
+
+
+@app.post("/api/whatsapp/send")
+async def whatsapp_send(body: WhatsAppSendBody) -> dict:
+    from . import phone, whatsapp
+
+    nums = phone.allowlist()
+    if not nums:
+        raise HTTPException(503, "No demo phones set (CALL_ONLY_TO)")
+    try:
+        return {"ok": True, "id": await whatsapp.send_text(nums[body.phone % len(nums)], body.text[:1000])}
+    except whatsapp.WhatsAppError as e:
+        raise HTTPException(e.status, str(e)) from e
 
 
 @app.get("/api/metrics")
